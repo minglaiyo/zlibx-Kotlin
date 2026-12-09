@@ -66,9 +66,7 @@ object SearchModule {
         dataStore: DataStore<Preferences>,
     ): MirrorProvider = SlumMirrorProvider(networkClient, dataStore)
 
-    companion object {
-        const val EXTERNAL_READ_TIMEOUT_MILLIS: Long = 8_000
-    }
+    const val EXTERNAL_READ_TIMEOUT_MILLIS: Long = 8_000
 }
 
 @Module

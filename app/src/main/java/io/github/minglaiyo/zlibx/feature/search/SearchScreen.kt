@@ -135,7 +135,7 @@ fun SearchContent(
                         count = SearchSource.entries.size,
                     ),
                     icon = {
-                        SegmentedButtonDefaults.Icon(selected = state.source == source) {
+                        SegmentedButtonDefaults.Icon(active = state.source == source) {
                             Icon(sourceIcon(source), contentDescription = null)
                         }
                     },
