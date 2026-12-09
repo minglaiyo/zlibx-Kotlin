@@ -1,0 +1,45 @@
+package io.github.minglaiyo.zlibx.feature.search.domain
+
+import java.util.Locale
+
+/**
+ * 三源统一的搜索结果行。字段对照 Flutter 版 `Book` /
+ * `DisplayBook` / `ArchiveBook` / LibGen `BookData`，只取三源搜索行
+ * 上真实存在的字段，不发明：
+ *
+ * - `id`：eAPI 是数字 id（转成字符串）；Anna 是 md5；LibGen 是 md5，
+ *   无 md5 时退到 edition id，再退到标题（与 LibgenProvider 一致）。
+ * - `hash`：只有 eAPI 行有（6 位短 hash，或从 href `/book/{hash}/...`
+ *   派生）；Anna/LibGen 行没有，详情页另取。
+ * - `coverUrl`：LibGen 搜索行恒为 null（封面要到 ads.php 另取，
+ *   阶段 3 的事）；Anna 行有缩略图时带上。
+ * - `year` / `language` / `sizeText`：Anna 行没有（搜索行 info 是
+ *   自由文本，不硬拆）；LibGen 行从 info 的固定位序拆出（见
+ *   LibgenParsing.toSearchBook）。
+ */
+data class SearchBook(
+    val id: String,
+    val title: String,
+    val author: String? = null,
+    val publisher: String? = null,
+    val year: Int? = null,
+    val language: String? = null,
+    val format: String? = null,
+    val sizeText: String? = null,
+    val sizeBytes: Long? = null,
+    val coverUrl: String? = null,
+    val hash: String? = null,
+    val detailLink: String? = null,
+    val description: String? = null,
+    val interestScore: Double? = null,
+    val source: SearchSource,
+) {
+    /** 副行：年份 · 语言 · 格式（大写）· 大小，只拼非空项。 */
+    val metaLine: String
+        get() = listOfNotNull(
+            year?.toString(),
+            language?.takeIf { it.isNotBlank() },
+            format?.takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT),
+            sizeText?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+}

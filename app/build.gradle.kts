@@ -88,8 +88,10 @@ dependencies {
     ksp(libs.hilt.compiler)
 
     implementation(libs.okhttp)
+    implementation(libs.jsoup)
 
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.org.json)
 
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
