@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 阶段 1：网络地基。后续阶段按需再加（如局域网的 ACCESS_LOCAL_NETWORK）。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".ZlibxApplication"
         android:allowBackup="false"
