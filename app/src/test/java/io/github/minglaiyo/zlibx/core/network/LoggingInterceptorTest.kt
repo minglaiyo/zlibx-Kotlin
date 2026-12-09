@@ -1,5 +1,6 @@
 package io.github.minglaiyo.zlibx.core.network
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -114,9 +115,7 @@ class LoggingInterceptorTest {
 
     @Test
     fun `sanitizeUrl strips userinfo and redacts token params`() {
-        val url = okhttp3.HttpUrl.Companion.toHttpUrl(
-            "https://user:pass@example.com/path?token=abc&key=def&q=book",
-        )
+        val url = "https://user:pass@example.com/path?token=abc&key=def&q=book".toHttpUrl()
         val sanitized = LoggingInterceptor.sanitizeUrl(url)
 
         assertFalse(sanitized.contains("user"))
