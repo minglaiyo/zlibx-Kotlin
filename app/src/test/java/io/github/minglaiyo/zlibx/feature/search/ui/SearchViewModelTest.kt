@@ -112,7 +112,7 @@ class SearchViewModelTest {
     fun `rapid typing debounces to a single search for the last query`() = runTest(testDispatcher) {
         val repository = FakeSearchRepository()
         val viewModel = createViewModel(repository)
-        backgroundScope.launch { viewModel.uiState.collect() }
+        backgroundScope.launch { viewModel.uiState.collect { } }
 
         viewModel.onQueryChange("a")
         advanceTimeBy(100)
@@ -132,7 +132,7 @@ class SearchViewModelTest {
     fun `a second query cancels the first and only its results are shown`() = runTest(testDispatcher) {
         val repository = FakeSearchRepository().also { it.delayMillis = 1_000 }
         val viewModel = createViewModel(repository)
-        backgroundScope.launch { viewModel.uiState.collect() }
+        backgroundScope.launch { viewModel.uiState.collect { } }
 
         viewModel.onQueryChange("first")
         advanceTimeBy(300)
@@ -153,7 +153,7 @@ class SearchViewModelTest {
     fun `blank query sends no request and stays idle`() = runTest(testDispatcher) {
         val repository = FakeSearchRepository()
         val viewModel = createViewModel(repository)
-        backgroundScope.launch { viewModel.uiState.collect() }
+        backgroundScope.launch { viewModel.uiState.collect { } }
 
         viewModel.submitSearch("   ")
         viewModel.onQueryChange("   ")
@@ -190,7 +190,7 @@ class SearchViewModelTest {
             }
         }
         val viewModel = createViewModel(repository)
-        backgroundScope.launch { viewModel.uiState.collect() }
+        backgroundScope.launch { viewModel.uiState.collect { } }
 
         viewModel.submitSearch("x")
         runCurrent()
@@ -209,7 +209,7 @@ class SearchViewModelTest {
     fun `switching source re-runs the current query on the new source`() = runTest(testDispatcher) {
         val repository = FakeSearchRepository()
         val viewModel = createViewModel(repository)
-        backgroundScope.launch { viewModel.uiState.collect() }
+        backgroundScope.launch { viewModel.uiState.collect { } }
 
         viewModel.submitSearch("x")
         runCurrent()
