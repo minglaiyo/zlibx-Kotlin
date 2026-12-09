@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">zlibx</string>
+    <string name="nav_search">搜索</string>
+    <string name="nav_library">书架</string>
+    <string name="nav_settings">设置</string>
+
+    <string name="search_placeholder_title">搜索还没接上</string>
+    <string name="search_placeholder_body">阶段 2 接入 eAPI、Anna\'s Archive、LibGen 三源搜索。</string>
+    <string name="library_placeholder_title">书架还是空的</string>
+    <string name="library_placeholder_body">收藏、书单、下载记录从阶段 4 开始按账号隔离落库。</string>
+
+    <string name="settings_appearance">外观</string>
+    <string name="settings_theme">主题</string>
+    <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_dynamic_color">动态取色</string>
+    <string name="settings_dynamic_color_summary">使用系统壁纸配色（Android 12+）</string>
+    <string name="settings_download">下载</string>
+    <string name="settings_wifi_only">仅 Wi-Fi 下载</string>
+    <string name="settings_wifi_only_summary">移动网络下暂停队列</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_version">版本 %1$s</string>
+    <string name="settings_stage">当前阶段：0（骨架与门禁）</string>
+</resources>
