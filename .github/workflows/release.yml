@@ -36,10 +36,13 @@ jobs:
 
       - name: Decode release keystore
         env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_B64_1: ${{ secrets.RELEASE_KEYSTORE_B64_1 }}
+          RELEASE_KEYSTORE_B64_2: ${{ secrets.RELEASE_KEYSTORE_B64_2 }}
+          RELEASE_KEYSTORE_B64_3: ${{ secrets.RELEASE_KEYSTORE_B64_3 }}
+          RELEASE_KEYSTORE_B64_4: ${{ secrets.RELEASE_KEYSTORE_B64_4 }}
         run: |
-          # 先去掉所有空白字符（粘贴 Secret 时可能带入换行/空格），再解码。
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$GITHUB_WORKSPACE/release.keystore"
+          # keystore base64 分 4 段存 Secret（单段太长粘贴会被截断），拼起来再去空白字符后解码。
+          printf '%s%s%s%s' "$RELEASE_KEYSTORE_B64_1" "$RELEASE_KEYSTORE_B64_2" "$RELEASE_KEYSTORE_B64_3" "$RELEASE_KEYSTORE_B64_4" | tr -d '[:space:]' | base64 -d > "$GITHUB_WORKSPACE/release.keystore"
 
       - name: Build signed release APK
         env:
