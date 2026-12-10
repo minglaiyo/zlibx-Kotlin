@@ -27,7 +27,7 @@ object AndroidLogSink : LogSink {
  * 避免令牌随 URL 出现在日志里。
  */
 class LoggingInterceptor @Inject constructor(
-    private val sink: LogSink = AndroidLogSink,
+    private val sink: LogSink,
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {

@@ -4,6 +4,7 @@ import io.github.minglaiyo.zlibx.core.common.AppResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -22,6 +23,9 @@ import kotlin.coroutines.cancellation.CancellationException
  *   [BaseUrlRepository] 的当前值。
  * - 失败一律返回 [AppResult.Failure]，不向 UI 抛原始异常与堆栈；取消照常向上抛。
  * - 响应体在方法内读完并关闭，调用方不用管 Response 生命周期。
+ * - [headers] 是本次请求的附加头（调用方显式设置的头优先于拦截器的
+ *   默认头）；[client] 允许本次请求换一个 OkHttpClient（Anna/LibGen
+ *   用无 Cookie、不重试的外部客户端），不传则用注入的主客户端。
  */
 class NetworkClient @Inject constructor(
     private val okHttpClient: OkHttpClient,
@@ -40,14 +44,73 @@ class NetworkClient @Inject constructor(
     }
 
     /** GET 文本并用 [parse] 转换；解析抛异常 → AppError.Parse。 */
-    suspend fun <T> get(urlOrPath: String, parse: (String) -> T): AppResult<T> {
+    suspend fun <T> get(
+        urlOrPath: String,
+        parse: (String) -> T,
+        headers: Map<String, String> = emptyMap(),
+        client: OkHttpClient? = null,
+    ): AppResult<T> {
         val url = try {
             resolve(urlOrPath)
         } catch (e: IllegalArgumentException) {
             return AppResult.Failure(NetworkErrorMapper.parseError(e))
         }
-        val request = Request.Builder().url(url).get().build()
-        val responseResult = execute(request)
+        val request = Request.Builder().url(url).applyHeaders(headers).get().build()
+        return executeWithBody(request, client, parse)
+    }
+
+    /** GET 文本原文。 */
+    suspend fun getText(
+        urlOrPath: String,
+        headers: Map<String, String> = emptyMap(),
+        client: OkHttpClient? = null,
+    ): AppResult<String> = get(urlOrPath, { it }, headers, client)
+
+    /**
+     * POST application/x-www-form-urlencoded 并用 [parse] 转换响应文本。
+     *
+     * 字段编码对照 Flutter 版 `_encodeForm`（zlibrary_api.dart）：
+     * 空值不发；[Iterable] 值按 PHP 括号列表发成重复的 `key[]` 项
+     * （裸重复 key 会被服务端静默丢弃），其余值发成单个 `key` 项。
+     */
+    suspend fun <T> postForm(
+        urlOrPath: String,
+        fields: Map<String, Any?>,
+        parse: (String) -> T,
+        headers: Map<String, String> = emptyMap(),
+        client: OkHttpClient? = null,
+    ): AppResult<T> {
+        val url = try {
+            resolve(urlOrPath)
+        } catch (e: IllegalArgumentException) {
+            return AppResult.Failure(NetworkErrorMapper.parseError(e))
+        }
+        val body = FormBody.Builder().apply {
+            for ((key, value) in fields) {
+                when (value) {
+                    null -> Unit
+                    is Iterable<*> -> for (item in value) {
+                        if (item != null) add("$key[]", item.toString())
+                    }
+                    else -> add(key, value.toString())
+                }
+            }
+        }.build()
+        val request = Request.Builder().url(url).applyHeaders(headers).post(body).build()
+        return executeWithBody(request, client, parse)
+    }
+
+    private fun Request.Builder.applyHeaders(headers: Map<String, String>): Request.Builder {
+        headers.forEach { (name, value) -> header(name, value) }
+        return this
+    }
+
+    private suspend fun <T> executeWithBody(
+        request: Request,
+        client: OkHttpClient?,
+        parse: (String) -> T,
+    ): AppResult<T> {
+        val responseResult = execute(request, client)
         return when (responseResult) {
             is AppResult.Failure -> responseResult
             is AppResult.Success -> responseResult.value.use { response ->
@@ -69,13 +132,10 @@ class NetworkClient @Inject constructor(
         }
     }
 
-    /** GET 文本原文。 */
-    suspend fun getText(urlOrPath: String): AppResult<String> = get(urlOrPath) { it }
-
-    private suspend fun execute(request: Request): AppResult<Response> {
+    private suspend fun execute(request: Request, client: OkHttpClient? = null): AppResult<Response> {
         return try {
             val response = withContext(Dispatchers.IO) {
-                okHttpClient.newCall(request).execute()
+                (client ?: okHttpClient).newCall(request).execute()
             }
             if (!response.isSuccessful) {
                 val error = NetworkErrorMapper.fromResponse(response)

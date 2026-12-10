@@ -1,16 +1,382 @@
 package io.github.minglaiyo.zlibx.feature.search
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.minglaiyo.zlibx.R
-import io.github.minglaiyo.zlibx.core.designsystem.PlaceholderScreen
+import io.github.minglaiyo.zlibx.core.common.AppError
+import io.github.minglaiyo.zlibx.core.common.NetworkKind
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
+import io.github.minglaiyo.zlibx.feature.search.ui.SearchStatus
+import io.github.minglaiyo.zlibx.feature.search.ui.SearchUiState
+import io.github.minglaiyo.zlibx.feature.search.ui.SearchViewModel
 
+/**
+ * 搜索页：输入框 + 三源切换器 + 结果列表。
+ * 封面是占位格（只显示格式），阶段 2 不接 Coil；封面 URL 已在
+ * 模型里，详情/封面加载是后续阶段的事。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(modifier: Modifier = Modifier) {
-    PlaceholderScreen(
-        title = stringResource(R.string.search_placeholder_title),
-        body = stringResource(R.string.search_placeholder_body),
+fun SearchScreen(
+    modifier: Modifier = Modifier,
+    viewModel: SearchViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    SearchContent(
+        state = state,
+        onQueryChange = viewModel::onQueryChange,
+        onSubmit = { viewModel.submitSearch() },
+        onClearQuery = viewModel::clearQuery,
+        onSourceChange = viewModel::switchSource,
+        onHistorySearch = viewModel::onHistorySearch,
+        onDeleteHistory = viewModel::deleteHistory,
+        onClearHistory = viewModel::clearHistory,
+        onLoadMore = viewModel::loadMore,
+        onRetry = viewModel::retry,
         modifier = modifier,
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SearchContent(
+    state: SearchUiState,
+    onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onClearQuery: () -> Unit,
+    onSourceChange: (SearchSource) -> Unit,
+    onHistorySearch: (String) -> Unit,
+    onDeleteHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        OutlinedTextField(
+            value = state.query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (state.query.isNotEmpty()) {
+                    IconButton(onClick = onClearQuery) {
+                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear_query))
+                    }
+                }
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+        )
+        Spacer(Modifier.height(12.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            SearchSource.entries.forEachIndexed { index, source ->
+                SegmentedButton(
+                    selected = state.source == source,
+                    onClick = { onSourceChange(source) },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = SearchSource.entries.size,
+                    ),
+                    icon = {
+                        SegmentedButtonDefaults.Icon(active = state.source == source) {
+                            Icon(sourceIcon(source), contentDescription = null)
+                        }
+                    },
+                    label = { Text(stringResource(sourceLabel(source))) },
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        when (val status = state.status) {
+            SearchStatus.Idle -> RecentSearches(
+                state = state,
+                onHistorySearch = onHistorySearch,
+                onDeleteHistory = onDeleteHistory,
+                onClearHistory = onClearHistory,
+            )
+            SearchStatus.Loading -> Box(
+                Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+            is SearchStatus.Success -> BookList(
+                status = status,
+                isLoadingMore = state.isLoadingMore,
+                onLoadMore = onLoadMore,
+            )
+            is SearchStatus.Error -> SearchError(
+                error = status.error,
+                onRetry = onRetry,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecentSearches(
+    state: SearchUiState,
+    onHistorySearch: (String) -> Unit,
+    onDeleteHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.search_recent),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (state.recentSearches.isNotEmpty()) {
+                TextButton(onClick = onClearHistory) {
+                    Text(stringResource(R.string.search_clear_all))
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (state.recentSearches.isEmpty()) {
+            Text(
+                text = stringResource(R.string.search_empty_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                state.recentSearches.forEach { keyword ->
+                    InputChip(
+                        selected = false,
+                        onClick = { onHistorySearch(keyword) },
+                        label = { Text(keyword) },
+                        leadingIcon = {
+                            Icon(Icons.Default.History, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.search_delete_history),
+                                modifier = Modifier.clickable { onDeleteHistory(keyword) },
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookList(
+    status: SearchStatus.Success,
+    isLoadingMore: Boolean,
+    onLoadMore: () -> Unit,
+) {
+    if (status.books.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResource(R.string.search_no_results),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(status.books, key = { it.id }) { book ->
+            BookRow(book)
+        }
+        item {
+            if (isLoadingMore) {
+                Box(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else if (status.hasMore) {
+                Button(
+                    onClick = onLoadMore,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.search_load_more))
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.search_no_more),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookRow(book: SearchBook) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.size(width = 48.dp, height = 72.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = book.format?.uppercase() ?: "—",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = book.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            book.author?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            book.publisher?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val meta = book.metaLine
+            if (meta.isNotEmpty()) {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchError(error: AppError, onRetry: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = stringResource(errorMessageRes(error)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onRetry) {
+            Text(stringResource(R.string.search_retry))
+        }
+    }
+}
+
+private fun errorMessageRes(error: AppError): Int = when (error) {
+    is AppError.Network -> when (error.kind) {
+        NetworkKind.TIMEOUT -> R.string.search_error_timeout
+        NetworkKind.NO_ROUTE, NetworkKind.IO -> R.string.search_error_network
+        NetworkKind.SERVER, NetworkKind.RATE_LIMITED -> R.string.search_error_server
+        else -> R.string.search_error_generic
+    }
+    is AppError.Auth -> R.string.search_error_challenge
+    is AppError.Parse -> R.string.search_error_parse
+    else -> R.string.search_error_generic
+}
+
+private fun sourceLabel(source: SearchSource): Int = when (source) {
+    SearchSource.ZLIBRARY -> R.string.search_source_zlibrary
+    SearchSource.ANNA -> R.string.search_source_anna
+    SearchSource.LIBGEN -> R.string.search_source_libgen
+}
+
+private fun sourceIcon(source: SearchSource): ImageVector = when (source) {
+    SearchSource.ZLIBRARY -> Icons.Default.AutoStories
+    SearchSource.ANNA -> Icons.Default.Public
+    SearchSource.LIBGEN -> Icons.AutoMirrored.Filled.MenuBook
 }

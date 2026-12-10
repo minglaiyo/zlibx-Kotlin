@@ -158,10 +158,10 @@ class NetworkClientTest {
     fun `parse failure maps to Parse and is not retryable`() = runTest {
         server1.enqueue(MockResponse().setResponseCode(200).setBody("not json"))
 
-        val result = createClient().get("/data") { body ->
+        val result = createClient().get("/data", parse = { body ->
             check(body.startsWith("{")) { "expected JSON object" }
             body
-        }
+        })
 
         assertTrue(result is AppResult.Failure)
         val error = (result as AppResult.Failure).error
