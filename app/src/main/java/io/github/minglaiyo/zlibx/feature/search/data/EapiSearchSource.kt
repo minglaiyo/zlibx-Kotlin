@@ -32,8 +32,13 @@ class EapiSearchSource @Inject constructor(
         // 必须与 NetworkClient 共用同一 BaseUrlRepository：run() 会把读到的
         // 当前域名作为 baseUrlOverride 传给请求，写死 DEFAULT 会让请求打到
         // 错误的域名（单测里就是打不到 MockWebServer）。
-        DomainFailover(networkClient, networkClient.baseUrlRepository)
-            .also { it.enabled = false },
+        DomainFailover(
+            networkClient,
+            networkClient.baseUrlRepository,
+            object : MirrorProvider {
+                override suspend fun mirrors(source: SearchSource): List<String> = emptyList()
+            },
+        ).also { it.enabled = false },
     )
 
     override val source: SearchSource = SearchSource.ZLIBRARY

@@ -111,6 +111,54 @@ class NetworkClient @Inject constructor(
         return executeWithBody(request, client, parse)
     }
 
+    /**
+     * 域名探测用的原始 GET（对照 Flutter DomainProbe）：不跟随重定向、
+     * 不带 Cookie（探测不发任何凭据）、8 秒超时。返回状态码、响应头与
+     * 正文；传输失败返回 null。调用方自己走重定向链、判墙与环。
+     */
+    suspend fun probeGet(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+    ): ProbeResponse? {
+        val probeClient = okHttpClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .cookieJar(okhttp3.CookieJar.NO_COOKIES)
+            .connectTimeout(PROBE_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .readTimeout(PROBE_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .writeTimeout(PROBE_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .build()
+        val request = Request.Builder().url(url).applyHeaders(headers).get().build()
+        return try {
+            withContext(Dispatchers.IO) {
+                probeClient.newCall(request).execute().use { response ->
+                    ProbeResponse(
+                        status = response.code,
+                        headers = response.headers.toMultimap()
+                            .mapKeys { it.key.lowercase() },
+                        body = try {
+                            response.body?.string() ?: ""
+                        } catch (e: IOException) {
+                            ""
+                        },
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    data class ProbeResponse(
+        val status: Int,
+        val headers: Map<String, List<String>>,
+        val body: String,
+    ) {
+        fun header(name: String): String? = headers[name.lowercase()]?.firstOrNull()
+    }
+
     private fun Request.Builder.applyHeaders(headers: Map<String, String>): Request.Builder {
         headers.forEach { (name, value) -> header(name, value) }
         return this
@@ -160,5 +208,10 @@ class NetworkClient @Inject constructor(
         } catch (e: Exception) {
             AppResult.Failure(NetworkErrorMapper.fromThrowable(e))
         }
+    }
+
+    companion object {
+        /** 探测超时，与 Flutter DomainProbe.requestTimeout 一致（8 秒）。 */
+        const val PROBE_TIMEOUT_MILLIS: Long = 8_000
     }
 }

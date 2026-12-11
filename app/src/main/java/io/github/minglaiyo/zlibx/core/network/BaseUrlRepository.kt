@@ -37,10 +37,9 @@ object BaseUrls {
     const val DEFAULT: String = "https://bookroom.lifestyle"
 
     /**
-     * Z-Library 内置候选域名族，取自 Flutter 版
-     * `lib/providers/domain_provider.dart` 的 `kBuiltInDomains`（顺序一致，
-     * 最可靠的排在前面）。当前域名不可用时可依次探测/切换，避免单点故障
-     * 直接显示「网络不可用」。这里只放 https host，不带 scheme/path。
+     * Z-Library 内置候选域名，照抄 Flutter 版
+     * `lib/providers/domain_provider.dart` 的 `kBuiltInDomains` 全表
+     * （41 个，顺序一致）。只放裸 host，不带 scheme/path。
      */
     val ZLIBRARY_MIRRORS: List<String> = listOf(
         "bookroom.lifestyle",
@@ -55,22 +54,36 @@ object BaseUrls {
         "26h2.tech",
         "orangerain.space",
         "zouwu.top",
+        "xn--t8j0bxa8hymnb.jp",
+        "553211.xyz",
+        "loves.works",
         "z-library.im",
         "ireadhuang.sbs",
         "elaborate.quest",
         "elaborate.wtf",
         "9libmirror.tech",
         "shunfei.shop",
+        "elaboratethinking.online",
+        "bookorg.tech",
+        "booook.me",
+        "95427279.xyz",
+        "zkoo.site",
+        "adsblaze.com",
+        "817523.xyz",
+        "toffeeboba.com",
+        "interflow.ch",
         "free2read.cc",
+        "8964520.xyz",
         "umq.me",
+        "110434.xyz",
         "frank9527.site",
         "freebooks.lol",
-        "z-library.sk",
-        "z-lib.fm",
+        "226272.xyz",
+        "jdbooks.xyz",
+        "arcfoxxxxxx.site",
+        "86110101.xyz",
+        "909190.xyz",
     )
-
-    /** 探测时最多尝试的域名数量（含当前域名），避免不可达网络下串行等待过久。 */
-    const val MAX_PROBE_DOMAINS: Int = 12
 
     /**
      * 归一化：去空白 → 要求 https → 拒绝 userinfo → 只留 host（+ 非默认端口）。

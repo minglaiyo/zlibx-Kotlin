@@ -4,10 +4,11 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.util.Locale
 
-/** SLUM 目录服务的种类。阶段 2 只用 Anna 与 LibGen。 */
+/** SLUM 目录服务的种类。 */
 enum class MirrorService {
     ANNAS,
     LIBGEN,
+    ZLIBRARY,
 }
 
 enum class SlumStatus {
