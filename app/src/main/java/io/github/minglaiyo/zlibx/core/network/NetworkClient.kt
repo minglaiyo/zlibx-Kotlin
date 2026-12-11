@@ -29,16 +29,25 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 class NetworkClient @Inject constructor(
     private val okHttpClient: OkHttpClient,
-    private val baseUrlRepository: BaseUrlRepository,
+    // 公开给 DomainFailover 共用同一仓库：故障转移读到的当前域名必须与
+    // 请求实际解析用的 baseUrl 是同一个来源，不能各读一份。
+    val baseUrlRepository: BaseUrlRepository,
 ) {
 
-    /** 把相对路径按当前 baseUrl 解析成绝对 URL；绝对 URL 原样返回。 */
-    suspend fun resolve(urlOrPath: String): HttpUrl {
+    /**
+     * 把相对路径解析成绝对 URL；绝对 URL 原样返回。
+     *
+     * [baseUrlOverride] 非空时用它代替仓库里的当前 baseUrl——域名故障转移
+     * 探测/重试需要对指定镜像发同一次请求，而不是反复改写全局 baseUrl。
+     */
+    suspend fun resolve(urlOrPath: String, baseUrlOverride: String? = null): HttpUrl {
         if (urlOrPath.startsWith("http://") || urlOrPath.startsWith("https://")) {
             return urlOrPath.toHttpUrlOrNull()
                 ?: throw IllegalArgumentException("invalid absolute URL")
         }
-        val base = baseUrlRepository.baseUrl.first().toHttpUrl()
+        val baseRaw = baseUrlOverride ?: baseUrlRepository.baseUrl.first()
+        val base = baseRaw.toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("cannot resolve path against baseUrl")
         return base.resolve(urlOrPath)
             ?: throw IllegalArgumentException("cannot resolve path against baseUrl")
     }
@@ -49,9 +58,10 @@ class NetworkClient @Inject constructor(
         parse: (String) -> T,
         headers: Map<String, String> = emptyMap(),
         client: OkHttpClient? = null,
+        baseUrlOverride: String? = null,
     ): AppResult<T> {
         val url = try {
-            resolve(urlOrPath)
+            resolve(urlOrPath, baseUrlOverride)
         } catch (e: IllegalArgumentException) {
             return AppResult.Failure(NetworkErrorMapper.parseError(e))
         }
@@ -79,9 +89,10 @@ class NetworkClient @Inject constructor(
         parse: (String) -> T,
         headers: Map<String, String> = emptyMap(),
         client: OkHttpClient? = null,
+        baseUrlOverride: String? = null,
     ): AppResult<T> {
         val url = try {
-            resolve(urlOrPath)
+            resolve(urlOrPath, baseUrlOverride)
         } catch (e: IllegalArgumentException) {
             return AppResult.Failure(NetworkErrorMapper.parseError(e))
         }

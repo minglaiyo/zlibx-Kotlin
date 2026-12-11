@@ -1,6 +1,7 @@
 package io.github.minglaiyo.zlibx.feature.search.data
 
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPage
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
@@ -22,7 +23,18 @@ import javax.inject.Inject
  */
 class EapiSearchSource @Inject constructor(
     private val networkClient: NetworkClient,
+    private val domainFailover: DomainFailover,
 ) : SearchSourceApi {
+
+    /** 单测用：不启用域名故障转移，保持直连当前域名的契约断言。 */
+    constructor(networkClient: NetworkClient) : this(
+        networkClient,
+        // 必须与 NetworkClient 共用同一 BaseUrlRepository：run() 会把读到的
+        // 当前域名作为 baseUrlOverride 传给请求，写死 DEFAULT 会让请求打到
+        // 错误的域名（单测里就是打不到 MockWebServer）。
+        DomainFailover(networkClient, networkClient.baseUrlRepository)
+            .also { it.enabled = false },
+    )
 
     override val source: SearchSource = SearchSource.ZLIBRARY
 
@@ -32,12 +44,17 @@ class EapiSearchSource @Inject constructor(
             "page" to page,
             "limit" to PAGE_SIZE,
         )
-        val raw = networkClient.postForm(
-            urlOrPath = "/eapi/book/search",
-            fields = fields,
-            headers = mapOf("source" to "android"),
-            parse = { it },
-        )
+        // 经 DomainFailover：当前域名不可达时按 Flutter 原版的候选域名族
+        // 探测并切换，避免「网络不可用」无法换线路。
+        val raw = domainFailover.run { baseUrlOverride ->
+            networkClient.postForm(
+                urlOrPath = "/eapi/book/search",
+                fields = fields,
+                headers = mapOf("source" to "android"),
+                parse = { it },
+                baseUrlOverride = baseUrlOverride,
+            )
+        }
         return when (raw) {
             is AppResult.Success -> EapiBookJson.parseSearchResponse(raw.value, page)
             is AppResult.Failure -> raw
