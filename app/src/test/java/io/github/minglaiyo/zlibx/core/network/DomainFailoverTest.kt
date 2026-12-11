@@ -81,7 +81,7 @@ class DomainFailoverTest {
         val result = failover.run { baseUrl ->
             attempt++
             if (baseUrl == primary.url("/").toString() && attempt == 1) {
-                AppResult.Failure<String>(
+                AppResult.Failure(
                     AppError.Network(NetworkKind.TIMEOUT, cause = SocketTimeoutException()),
                 )
             } else {
@@ -102,7 +102,7 @@ class DomainFailoverTest {
 
         val result = failover.run { baseUrl ->
             if (baseUrl == primary.url("/").toString()) {
-                AppResult.Failure<String>(AppError.Network(NetworkKind.NO_ROUTE))
+                AppResult.Failure(AppError.Network(NetworkKind.NO_ROUTE))
             } else {
                 AppResult.Success("should not happen")
             }
@@ -114,7 +114,7 @@ class DomainFailoverTest {
 
     @Test
     fun `client error is not switched`() = runTest {
-        val failure = AppResult.Failure<String>(AppError.Network(NetworkKind.CLIENT, httpCode = 400))
+        val failure = AppResult.Failure(AppError.Network(NetworkKind.CLIENT, httpCode = 400))
         var calls = 0
         val result = failover.run { calls++; failure }
         assertTrue(result is AppResult.Failure)
@@ -125,7 +125,7 @@ class DomainFailoverTest {
     @Test
     fun `enabled false disables failover`() = runTest {
         failover.enabled = false
-        val failure = AppResult.Failure<String>(AppError.Network(NetworkKind.TIMEOUT))
+        val failure = AppResult.Failure(AppError.Network(NetworkKind.TIMEOUT))
         var calls = 0
         val result = failover.run { calls++; failure }
         assertTrue(result is AppResult.Failure)
