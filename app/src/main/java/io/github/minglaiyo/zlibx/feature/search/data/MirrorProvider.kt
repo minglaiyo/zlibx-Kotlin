@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.minglaiyo.zlibx.core.network.BaseUrls
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import kotlinx.coroutines.flow.first
@@ -38,13 +39,16 @@ object BuiltInMirrors {
         "https://libgen.bz",
         "https://libgen.vg",
     )
+
+    /** Z-Library 内置域名全表（Flutter kBuiltInDomains），补 scheme。 */
+    val ZLIBRARY: List<String> = BaseUrls.ZLIBRARY_MIRRORS.map { "https://$it" }
 }
 
 /**
  * SLUM 目录镜像提供方。对照 Flutter 版
  * lib/services/slum_catalogue.dart 与 lib/services/instance_manager.dart：
  *
- * - 镜像列表只来自 `https://open-slum.org/{annas,libgen}.html`，
+ * - 镜像列表只来自 `https://open-slum.org/{annas,libgen,zlibrary}.html`，
  *   代码里不硬编码 host（内置列表只在 SLUM 失败且无缓存时兜底）。
  * - 10 分钟内存 TTL + DataStore 持久化缓存；SLUM 拿不到时用缓存，
  *   缓存也没有时用内置列表。
@@ -68,7 +72,7 @@ class SlumMirrorProvider constructor(
         val service = when (source) {
             SearchSource.ANNA -> MirrorService.ANNAS
             SearchSource.LIBGEN -> MirrorService.LIBGEN
-            SearchSource.ZLIBRARY -> return emptyList()
+            SearchSource.ZLIBRARY -> MirrorService.ZLIBRARY
         }
         val now = System.currentTimeMillis()
         memoryCache[service]?.let { cached ->
@@ -90,6 +94,7 @@ class SlumMirrorProvider constructor(
         val page = when (service) {
             MirrorService.ANNAS -> "annas.html"
             MirrorService.LIBGEN -> "libgen.html"
+            MirrorService.ZLIBRARY -> "zlibrary.html"
         }
         val result = networkClient.getText("$slumBaseUrl/$page")
         val fetched = result.getOrNull()?.let { html ->
@@ -107,6 +112,7 @@ class SlumMirrorProvider constructor(
         return when (service) {
             MirrorService.ANNAS -> BuiltInMirrors.ANNA
             MirrorService.LIBGEN -> BuiltInMirrors.LIBGEN
+            MirrorService.ZLIBRARY -> BuiltInMirrors.ZLIBRARY
         }
     }
 
@@ -129,6 +135,7 @@ class SlumMirrorProvider constructor(
     private fun keyFor(service: MirrorService) = when (service) {
         MirrorService.ANNAS -> Keys.SLUM_MIRRORS_ANNAS
         MirrorService.LIBGEN -> Keys.SLUM_MIRRORS_LIBGEN
+        MirrorService.ZLIBRARY -> Keys.SLUM_MIRRORS_ZLIBRARY
     }
 
     private fun encode(urls: List<String>): String {
@@ -150,6 +157,7 @@ class SlumMirrorProvider constructor(
     private object Keys {
         val SLUM_MIRRORS_ANNAS = stringPreferencesKey("slum_mirrors_annas")
         val SLUM_MIRRORS_LIBGEN = stringPreferencesKey("slum_mirrors_libgen")
+        val SLUM_MIRRORS_ZLIBRARY = stringPreferencesKey("slum_mirrors_zlibrary")
     }
 
     companion object {

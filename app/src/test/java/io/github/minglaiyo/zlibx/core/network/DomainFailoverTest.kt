@@ -3,6 +3,8 @@ package io.github.minglaiyo.zlibx.core.network
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
+import io.github.minglaiyo.zlibx.feature.search.data.MirrorProvider
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +14,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -51,8 +54,14 @@ class DomainFailoverTest {
                 .build(),
             baseUrlRepository = repo,
         )
-        failover = DomainFailover(client, repo).also {
-            it.mirrors = listOf(mirror.url("/").toString())
+        failover = DomainFailover(
+            client,
+            repo,
+            object : MirrorProvider {
+                override suspend fun mirrors(source: SearchSource): List<String> = emptyList()
+            },
+        ).also {
+            it.mirrorsOverride = listOf(mirror.url("/").toString().trimEnd('/'))
         }
     }
 
@@ -74,8 +83,8 @@ class DomainFailoverTest {
 
     @Test
     fun `transport failure probes candidates switches and replays`() = runTest {
-        // 探测 GET /eapi/info/domains 打到可用镜像 → success:1 认定可达。
-        mirror.enqueue(MockResponse().setBody("""{"success":1}"""))
+        // 探测照 Flutter DomainProbe：GET 根路径，终点 < 400 算通。
+        mirror.enqueue(MockResponse().setResponseCode(200).setBody("<html></html>"))
 
         var attempt = 0
         val result = failover.run { baseUrl ->
@@ -90,9 +99,12 @@ class DomainFailoverTest {
         }
 
         assertTrue(result is AppResult.Success)
-        assertEquals("replayed@${mirror.url("/").toString()}", (result as AppResult.Success).value)
+        assertEquals(
+            "replayed@${mirror.url("/").toString().trimEnd('/')}",
+            (result as AppResult.Success).value,
+        )
         // 成功镜像被固化为当前域名。
-        assertEquals(mirror.url("/").toString(), repo.state.value)
+        assertEquals(mirror.url("/").toString().trimEnd('/'), repo.state.value)
         assertEquals(1, mirror.requestCount)
     }
 
@@ -110,6 +122,36 @@ class DomainFailoverTest {
 
         assertTrue(result is AppResult.Failure)
         assertEquals(NetworkKind.NO_ROUTE, ((result as AppResult.Failure).error as AppError.Network).kind)
+    }
+
+    @Test
+    fun `diamwall 307 is a wall not a working domain`() = runTest {
+        mirror.enqueue(
+            MockResponse().setResponseCode(307)
+                .setHeader("Server", "DiamWall")
+                .setHeader("Location", mirror.url("/").toString()),
+        )
+
+        val result = failover.run { baseUrl ->
+            if (baseUrl == primary.url("/").toString()) {
+                AppResult.Failure(AppError.Network(NetworkKind.NO_ROUTE))
+            } else {
+                AppResult.Success("should not happen")
+            }
+        }
+
+        assertTrue(result is AppResult.Failure)
+        assertEquals(NetworkKind.NO_ROUTE, ((result as AppResult.Failure).error as AppError.Network).kind)
+    }
+
+    @Test
+    fun `family host suffix allowlist`() {
+        assertTrue(DomainFailover.isZlibFamilyHost("z-library.sk"))
+        assertTrue(DomainFailover.isZlibFamilyHost("reader.z-lib.fm"))
+        assertTrue(DomainFailover.isZlibFamilyHost("bookroom.lifestyle"))
+        assertFalse(DomainFailover.isZlibFamilyHost("z-lib.xyz"))
+        assertFalse(DomainFailover.isZlibFamilyHost("singlelogin.se"))
+        assertFalse(DomainFailover.isZlibFamilyHost("bibliotheca.world"))
     }
 
     @Test
