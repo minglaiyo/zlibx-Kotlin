@@ -18,12 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,7 +40,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -134,12 +130,18 @@ fun SearchContent(
                         index = index,
                         count = SearchSource.entries.size,
                     ),
-                    icon = {
-                        SegmentedButtonDefaults.Icon(active = state.source == source) {
-                            Icon(sourceIcon(source), contentDescription = null)
-                        }
+                    // 不放来源图标：三段等宽时图标 + "Anna's Archive" 放不下，
+                    // 文字换行会把中间段撑高、露出直角边框。未选中不占位，
+                    // 选中只显示对勾。
+                    icon = { SegmentedButtonDefaults.Icon(active = state.source == source) },
+                    label = {
+                        Text(
+                            stringResource(sourceLabel(source)),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
-                    label = { Text(stringResource(sourceLabel(source))) },
                 )
             }
         }
@@ -360,7 +362,10 @@ private fun SearchError(error: AppError, onRetry: () -> Unit) {
 private fun errorMessageRes(error: AppError): Int = when (error) {
     is AppError.Network -> when (error.kind) {
         NetworkKind.TIMEOUT -> R.string.search_error_timeout
-        NetworkKind.NO_ROUTE, NetworkKind.IO -> R.string.search_error_network
+        // NO_ROUTE（域名解析失败）与 IO（连接被拒/重置等）分开提示：
+        // 多半是当前来源的线路域名不可达，不是手机没网。
+        NetworkKind.NO_ROUTE -> R.string.search_error_dns
+        NetworkKind.IO -> R.string.search_error_connect
         NetworkKind.SERVER, NetworkKind.RATE_LIMITED -> R.string.search_error_server
         else -> R.string.search_error_generic
     }
@@ -375,8 +380,3 @@ private fun sourceLabel(source: SearchSource): Int = when (source) {
     SearchSource.LIBGEN -> R.string.search_source_libgen
 }
 
-private fun sourceIcon(source: SearchSource): ImageVector = when (source) {
-    SearchSource.ZLIBRARY -> Icons.Default.AutoStories
-    SearchSource.ANNA -> Icons.Default.Public
-    SearchSource.LIBGEN -> Icons.AutoMirrored.Filled.MenuBook
-}
