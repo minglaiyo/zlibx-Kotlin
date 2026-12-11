@@ -29,7 +29,9 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 class NetworkClient @Inject constructor(
     private val okHttpClient: OkHttpClient,
-    private val baseUrlRepository: BaseUrlRepository,
+    // 公开给 DomainFailover 共用同一仓库：故障转移读到的当前域名必须与
+    // 请求实际解析用的 baseUrl 是同一个来源，不能各读一份。
+    val baseUrlRepository: BaseUrlRepository,
 ) {
 
     /**

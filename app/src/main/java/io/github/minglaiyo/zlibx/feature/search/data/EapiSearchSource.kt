@@ -1,7 +1,6 @@
 package io.github.minglaiyo.zlibx.feature.search.data
 
 import io.github.minglaiyo.zlibx.core.common.AppResult
-import io.github.minglaiyo.zlibx.core.network.BaseUrlRepository
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPage
@@ -30,13 +29,11 @@ class EapiSearchSource @Inject constructor(
     /** 单测用：不启用域名故障转移，保持直连当前域名的契约断言。 */
     constructor(networkClient: NetworkClient) : this(
         networkClient,
-        DomainFailover(
-            networkClient,
-            object : BaseUrlRepository {
-                override val baseUrl = kotlinx.coroutines.flow.flowOf(io.github.minglaiyo.zlibx.core.network.BaseUrls.DEFAULT)
-                override suspend fun setBaseUrl(url: String) = Unit
-            },
-        ).also { it.enabled = false },
+        // 必须与 NetworkClient 共用同一 BaseUrlRepository：run() 会把读到的
+        // 当前域名作为 baseUrlOverride 传给请求，写死 DEFAULT 会让请求打到
+        // 错误的域名（单测里就是打不到 MockWebServer）。
+        DomainFailover(networkClient, networkClient.baseUrlRepository)
+            .also { it.enabled = false },
     )
 
     override val source: SearchSource = SearchSource.ZLIBRARY
