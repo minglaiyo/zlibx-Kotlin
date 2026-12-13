@@ -3,6 +3,7 @@ package io.github.minglaiyo.zlibx.feature.search.data
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
+import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPage
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
@@ -59,24 +60,34 @@ object EapiBookJson {
         )
     }
 
+    /**
+     * eAPI 对缺失的字符串字段会返回**字面量 `"null"` 字符串**（真机
+     * 2026-12-14 验证：搜索行的 publisher 就是 `"null"`，直接渲染成
+     * 了「null」一行）。统一在这里兜掉：JSON null、`"null"`、空白都
+     * 归一成 Kotlin null。
+     */
+    fun cleanString(raw: Any?): String? = when (raw) {
+        is String -> raw.takeIf { it.isNotEmpty() && it != "null" }
+        else -> null
+    }
+
     fun parseBook(obj: JSONObject): SearchBook {
         val id = when (val raw = obj.opt("id")) {
             is Number -> raw.toLong().toString()
             is String -> raw
             else -> "0"
         }
-        val title = obj.optString("title", "")
-        val href = obj.optString("href", "").takeIf { it.isNotEmpty() }
+        val title = cleanString(obj.opt("title")) ?: ""
+        val href = cleanString(obj.opt("href"))
         // 空 hash 不能挡住 href 派生：`hash: ""` 会拼出
         // `/eapi/book/{id}/` 这种只有昂贵重搜才能修的请求。
-        val hash = obj.optString("hash", "").takeIf { it.isNotEmpty() }
-            ?: obj.optString("hashId", "").takeIf { it.isNotEmpty() }
+        val hash = cleanString(obj.opt("hash"))
+            ?: cleanString(obj.opt("hashId"))
             ?: href?.let { HREF_HASH_REGEX.find(it)?.groupValues?.getOrNull(1) }
         val author = when (val raw = obj.opt("author")) {
-            is String -> raw
             is JSONArray -> (0 until raw.length())
                 .joinToString(", ") { raw.optString(it) }
-            else -> null
+            else -> cleanString(raw)
         }?.takeIf { it.isNotEmpty() }
         val year = when (val raw = obj.opt("year")) {
             is Number -> raw.toInt()
@@ -88,7 +99,7 @@ object EapiBookJson {
             is String -> raw.toLongOrNull()
             else -> null
         }
-        val sizeText = obj.optString("filesizeString", "").takeIf { it.isNotEmpty() }
+        val sizeText = cleanString(obj.opt("filesizeString"))
             ?: sizeBytes?.let { formatFileSize(it) }
         val interestScore = listOf("interestScore", "interest_score", "qualityScore")
             .firstNotNullOfOrNull { key ->
@@ -98,17 +109,16 @@ object EapiBookJson {
             id = id,
             title = title,
             author = author,
-            publisher = obj.optString("publisher", "").takeIf { it.isNotEmpty() },
+            publisher = cleanString(obj.opt("publisher")),
             year = year,
-            language = obj.optString("language", "").takeIf { it.isNotEmpty() },
-            format = obj.optString("extension", "").takeIf { it.isNotEmpty() }
-                ?.lowercase(Locale.ROOT),
+            language = cleanString(obj.opt("language")),
+            format = cleanString(obj.opt("extension"))?.lowercase(Locale.ROOT),
             sizeText = sizeText,
             sizeBytes = sizeBytes,
-            coverUrl = obj.optString("cover", "").takeIf { it.isNotEmpty() },
+            coverUrl = cleanString(obj.opt("cover")),
             hash = hash?.takeIf { it.isNotEmpty() },
             detailLink = href,
-            description = obj.optString("description", "").takeIf { it.isNotEmpty() },
+            description = cleanString(obj.opt("description")),
             interestScore = interestScore,
             source = SearchSource.ZLIBRARY,
         )
@@ -120,5 +130,83 @@ object EapiBookJson {
         bytes < 1_024 * 1_024 -> "%.1f KB".format(Locale.US, bytes / 1_024.0)
         bytes < 1_024 * 1_024 * 1_024 -> "%.2f MB".format(Locale.US, bytes / (1_024.0 * 1_024.0))
         else -> "%.2f GB".format(Locale.US, bytes / (1_024.0 * 1_024.0 * 1_024.0))
+    }
+
+    /**
+     * 详情响应解析（`GET /eapi/book/{id}/{hash}`）。响应是
+     * `{"success":1,"book":{...}}`；部分端点把书字段放在顶层，两种都接
+     * （与原版一致：顶层有 `title` 就当书对象）。`success != 1` 是服务端
+     * 拒绝，按 CLIENT 错返回，不误判成解析失败。
+     */
+    fun parseDetailResponse(body: String): AppResult<BookDetail> {
+        val root = try {
+            JSONObject(body)
+        } catch (e: JSONException) {
+            return AppResult.Failure(AppError.Parse(cause = e))
+        }
+        if (root.optInt("success", 0) != 1) {
+            return AppResult.Failure(AppError.Network(NetworkKind.CLIENT))
+        }
+        val bookJson = root.optJSONObject("book")
+            ?: if (root.has("title")) root else null
+            ?: return AppResult.Failure(AppError.Parse())
+        return AppResult.Success(parseDetail(bookJson))
+    }
+
+    fun parseDetail(obj: JSONObject): BookDetail {
+        val id = when (val raw = obj.opt("id")) {
+            is Number -> raw.toLong().toString()
+            is String -> raw
+            else -> "0"
+        }
+        return BookDetail(
+            id = id,
+            title = cleanString(obj.opt("title")) ?: "",
+            hash = cleanString(obj.opt("hash")) ?: cleanString(obj.opt("hashId")),
+            href = cleanString(obj.opt("href")),
+            author = obj.optJSONArray("author")?.let { array ->
+                (0 until array.length()).joinToString(", ") { array.optString(it) }
+            }?.takeIf { it.isNotEmpty() }
+                ?: cleanString(obj.opt("author")),
+            cover = cleanString(obj.opt("cover")),
+            description = cleanString(obj.opt("description")),
+            publisher = cleanString(obj.opt("publisher")),
+            year = when (val raw = obj.opt("year")) {
+                is Number -> raw.toInt()
+                is String -> raw.toIntOrNull()
+                else -> null
+            },
+            language = cleanString(obj.opt("language")),
+            categories = obj.optJSONArray("categories")?.let { array ->
+                (0 until array.length()).mapNotNull { i -> cleanString(array.opt(i)) }
+            } ?: emptyList(),
+            pages = when (val raw = obj.opt("pages")) {
+                is Number -> raw.toInt()
+                is String -> raw.toIntOrNull()
+                else -> null
+            },
+            series = cleanString(obj.opt("series")),
+            volume = cleanString(obj.opt("volume")),
+            edition = cleanString(obj.opt("edition")),
+            extension = cleanString(obj.opt("extension")),
+            filesizeBytes = when (val raw = obj.opt("filesize")) {
+                is Number -> raw.toLong()
+                is String -> raw.toLongOrNull()
+                else -> null
+            },
+            filesizeString = cleanString(obj.opt("filesizeString")),
+            isbn10 = cleanString(obj.opt("isbn10")),
+            isbn13 = cleanString(obj.opt("isbn13")),
+            ipfsCid = cleanString(obj.opt("ipfsCid")),
+            ratingInterest = listOf("ratingInterest", "rating_interest")
+                .firstNotNullOfOrNull { key ->
+                    obj.optDouble(key, Double.NaN).takeIf { !it.isNaN() }
+                },
+            ratingQuality = listOf("ratingQuality", "rating_quality")
+                .firstNotNullOfOrNull { key ->
+                    obj.optDouble(key, Double.NaN).takeIf { !it.isNaN() }
+                },
+            readOnlineUrl = cleanString(obj.opt("readOnlineUrl")),
+        )
     }
 }

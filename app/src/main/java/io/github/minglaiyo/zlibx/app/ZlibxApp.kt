@@ -11,10 +11,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import io.github.minglaiyo.zlibx.feature.detail.DetailScreen
+import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
 import io.github.minglaiyo.zlibx.feature.diagnostics.DiagnosticsScreen
 import io.github.minglaiyo.zlibx.feature.library.LibraryScreen
 import io.github.minglaiyo.zlibx.feature.search.SearchScreen
@@ -52,7 +56,17 @@ fun ZlibxApp() {
             startDestination = TopLevelDestination.SEARCH.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(TopLevelDestination.SEARCH.route) { SearchScreen() }
+            composable(TopLevelDestination.SEARCH.route) {
+                SearchScreen(
+                    onBookClick = { book ->
+                        // hash 必填：搜索行没有 hash 时（极少数）不进详情，
+                        // 避免拼出 /eapi/book/{id}/ 这种必然失败的请求。
+                        val hash = book.hash ?: return@SearchScreen
+                        val id = book.id.ifBlank { return@SearchScreen }
+                        navController.navigate("$DETAIL_ROUTE/$id/$hash")
+                    },
+                )
+            }
             composable(TopLevelDestination.LIBRARY.route) { LibraryScreen() }
             composable(TopLevelDestination.SETTINGS.route) {
                 SettingsScreen(onOpenDiagnostics = { navController.navigate(DIAGNOSTICS_ROUTE) })
@@ -60,9 +74,21 @@ fun ZlibxApp() {
             composable(DIAGNOSTICS_ROUTE) {
                 DiagnosticsScreen(onBack = { navController.popBackStack() })
             }
+            composable(
+                route = "$DETAIL_ROUTE/{${DetailViewModel.ARG_ID}}/{${DetailViewModel.ARG_HASH}}",
+                arguments = listOf(
+                    navArgument(DetailViewModel.ARG_ID) { type = NavType.StringType },
+                    navArgument(DetailViewModel.ARG_HASH) { type = NavType.StringType },
+                ),
+            ) {
+                DetailScreen(onBack = { navController.popBackStack() })
+            }
         }
     }
 }
 
 /** 网络诊断页路由（设置页入口）。 */
 const val DIAGNOSTICS_ROUTE: String = "diagnostics"
+
+/** 书籍详情页路由前缀：book/{id}/{hash}。 */
+const val DETAIL_ROUTE: String = "book"

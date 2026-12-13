@@ -65,6 +65,7 @@ import io.github.minglaiyo.zlibx.feature.search.ui.SearchViewModel
 @Composable
 fun SearchScreen(
     modifier: Modifier = Modifier,
+    onBookClick: (SearchBook) -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -79,6 +80,7 @@ fun SearchScreen(
         onClearHistory = viewModel::clearHistory,
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
+        onBookClick = onBookClick,
         modifier = modifier,
     )
 }
@@ -96,6 +98,7 @@ fun SearchContent(
     onClearHistory: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
+    onBookClick: (SearchBook) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -163,6 +166,7 @@ fun SearchContent(
                 status = status,
                 isLoadingMore = state.isLoadingMore,
                 onLoadMore = onLoadMore,
+                onBookClick = onBookClick,
             )
             is SearchStatus.Error -> SearchError(
                 error = status.error,
@@ -235,6 +239,7 @@ private fun BookList(
     status: SearchStatus.Success,
     isLoadingMore: Boolean,
     onLoadMore: () -> Unit,
+    onBookClick: (SearchBook) -> Unit = {},
 ) {
     if (status.books.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -251,7 +256,10 @@ private fun BookList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(status.books, key = { it.id }) { book ->
-            BookRow(book)
+            BookRow(
+                book = book,
+                modifier = Modifier.clickable { onBookClick(book) },
+            )
         }
         item {
             if (isLoadingMore) {
@@ -282,9 +290,9 @@ private fun BookList(
 }
 
 @Composable
-private fun BookRow(book: SearchBook) {
+private fun BookRow(book: SearchBook, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Surface(
