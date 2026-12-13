@@ -8,6 +8,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.github.minglaiyo.zlibx.core.network.DiamWallInterceptor
+import io.github.minglaiyo.zlibx.core.network.DohDns
 import io.github.minglaiyo.zlibx.core.network.HeaderInterceptor
 import io.github.minglaiyo.zlibx.core.network.LoggingInterceptor
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
@@ -42,12 +43,14 @@ object SearchModule {
         headerInterceptor: HeaderInterceptor,
         loggingInterceptor: LoggingInterceptor,
         diamWallInterceptor: DiamWallInterceptor,
+        dohDns: DohDns,
     ): OkHttpClient = OkHttpClientFactory.create(
         cookieJar = CookieJar.NO_COOKIES,
         headerInterceptor = headerInterceptor,
         retryInterceptor = Interceptor { chain -> chain.proceed(chain.request()) },
         loggingInterceptor = loggingInterceptor,
         diamWallInterceptor = diamWallInterceptor,
+        dns = dohDns,
         connectTimeoutMillis = NetworkConstants.CONNECT_TIMEOUT_MILLIS,
         readTimeoutMillis = EXTERNAL_READ_TIMEOUT_MILLIS,
         writeTimeoutMillis = NetworkConstants.WRITE_TIMEOUT_MILLIS,

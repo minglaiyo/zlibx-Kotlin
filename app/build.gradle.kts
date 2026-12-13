@@ -89,6 +89,7 @@ dependencies {
     ksp(libs.hilt.compiler)
 
     implementation(libs.okhttp)
+    implementation(libs.okhttp.dnsoverhttps)
     implementation(libs.jsoup)
 
     testImplementation(libs.okhttp.mockwebserver)

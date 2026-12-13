@@ -25,6 +25,11 @@ object NetworkModule {
     @Singleton
     fun provideRetryInterceptor(sleeper: Sleeper): RetryInterceptor = RetryInterceptor(sleeper)
 
+    /** 加密 DNS：绕过运营商对域名族的 DNS 污染（详见 [DohDns]）。 */
+    @Provides
+    @Singleton
+    fun provideDohDns(): DohDns = DohDns.createDefault()
+
     @Provides
     @Singleton
     fun provideOkHttpClient(
@@ -33,12 +38,14 @@ object NetworkModule {
         retryInterceptor: RetryInterceptor,
         loggingInterceptor: LoggingInterceptor,
         diamWallInterceptor: DiamWallInterceptor,
+        dohDns: DohDns,
     ): OkHttpClient = OkHttpClientFactory.create(
         cookieJar = cookieJar,
         headerInterceptor = headerInterceptor,
         retryInterceptor = retryInterceptor,
         loggingInterceptor = loggingInterceptor,
         diamWallInterceptor = diamWallInterceptor,
+        dns = dohDns,
     )
 }
 
