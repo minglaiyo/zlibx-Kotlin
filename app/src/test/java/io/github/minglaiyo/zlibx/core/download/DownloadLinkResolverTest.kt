@@ -10,6 +10,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
 
 /** `/eapi/book/{id}/{hash}/file` 链接解析的三态判定与拒绝原因。 */
 class DownloadLinkResolverTest {
@@ -20,8 +24,21 @@ class DownloadLinkResolverTest {
     @Before
     fun setUp() {
         server = MockWebServer()
+        // 解析器强制 https 链接（生产语义），自签证书对齐它。
+        val trustAll = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {}
+            override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+        }
+        val ssl = SSLContext.getInstance("TLS")
+        ssl.init(null, arrayOf(trustAll), SecureRandom())
+        server.useHttps(ssl.socketFactory, false)
         server.start()
-        resolver = DownloadLinkResolver(OkHttpClient())
+        val client = OkHttpClient.Builder()
+            .sslSocketFactory(ssl.socketFactory, trustAll)
+            .hostnameVerifier { _, _ -> true }
+            .build()
+        resolver = DownloadLinkResolver(client)
     }
 
     @After
