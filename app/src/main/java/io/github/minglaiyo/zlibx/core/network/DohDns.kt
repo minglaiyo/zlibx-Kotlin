@@ -138,9 +138,9 @@ class DohDns(
         val consensus = clean.flatten()
             .filter { (votes[it.hostAddress]?.get() ?: 0) >= 2 }
             .distinct()
-        if (consensus.isNotEmpty()) return consensus
+        if (consensus.isNotEmpty()) return orderByReachability(consensus)
         val anyClean = clean.flatten().distinct()
-        if (anyClean.isNotEmpty()) return anyClean
+        if (anyClean.isNotEmpty()) return orderByReachability(anyClean)
         // 最后一层兜底：DoH 全灭（运营商阻断 DoH、或设备本身只能走运营商
         // 递归解析器）时，再给系统解析一次**不受 2.5s 预算限制**的机会。系统
         // 源虽然也在 sources 里，但慢于此预算就会被丢弃。宁可返回一个可能被
@@ -157,8 +157,42 @@ class DohDns(
         } else {
             emptyList()
         }
-        if (system.isNotEmpty()) return system
+        if (system.isNotEmpty()) return orderByReachability(system)
         throw UnknownHostException("no usable address for $hostname (all sources failed or poisoned)")
+    }
+
+    /**
+     * 同一域名常解析出多个 Cloudflare anycast 地址，其中个别在当前网络被
+     * 阻断（实测 bookroom.lifestyle 的 172.67.214.220 连不上、104.21.16.166
+     * 正常）。OkHttp 按返回顺序逐个连接，坏 IP 排前面就要白等满
+     * connectTimeout 才轮到下一个——搜索表现为 10s 超时。
+     *
+     * 这里对前两个地址并行做 443 可达性预筛，能连的排前面。**只排序不删除**：
+     * 预筛失败可能只是瞬时抖动，删掉反而会让本来能连的地址丢失。
+     */
+    private fun orderByReachability(addresses: List<InetAddress>): List<InetAddress> {
+        if (addresses.size < 2) return addresses
+        val probed = addresses.take(REACHABILITY_PROBE_LIMIT)
+        val latencies = probed.associateWith { address ->
+            reachabilityMillis(address)
+        }
+        return addresses.sortedBy { latencies[it] ?: Long.MAX_VALUE / 2 }
+    }
+
+    /** 到 address:443 的 TCP 连通耗时；失败返回 Long.MAX_VALUE。 */
+    private fun reachabilityMillis(address: InetAddress): Long {
+        val startedAt = System.nanoTime()
+        return try {
+            java.net.Socket().use { socket ->
+                socket.connect(
+                    java.net.InetSocketAddress(address, 443),
+                    REACHABILITY_TIMEOUT_MILLIS.toInt(),
+                )
+            }
+            (System.nanoTime() - startedAt) / 1_000_000
+        } catch (_: Exception) {
+            Long.MAX_VALUE
+        }
     }
 
     companion object {
@@ -180,6 +214,12 @@ class DohDns(
 
         /** 并发查询线程上限；固定池防止几十个域名同时解析时线程爆掉。 */
         private const val DNS_POOL_SIZE = 24
+
+        /** 最多对几个地址做 443 可达性预筛（按 DNS 返回顺序取前几个）。 */
+        private const val REACHABILITY_PROBE_LIMIT = 2
+
+        /** 单个地址的可达性探测超时：短到不拖慢首屏，长到能区分「通/不通」。 */
+        private const val REACHABILITY_TIMEOUT_MILLIS = 400L
 
         /** 并发查询线程池（守护线程，进程级共享）。 */
         private val DNS_POOL = java.util.concurrent.Executors.newFixedThreadPool(DNS_POOL_SIZE) { runnable ->

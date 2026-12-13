@@ -42,6 +42,7 @@ class DiagnosticsRunner @Inject constructor(
     private val baseUrlRepository: BaseUrlRepository,
     private val deviceNetworkProbe: DeviceNetworkProbe,
     private val mirrorProvider: MirrorProvider,
+    private val domainFailover: DomainFailover,
 ) {
 
     private val dnsSourceNames = listOf("阿里", "腾讯", "Cloudflare", "Google", "系统")
@@ -135,21 +136,34 @@ class DiagnosticsRunner @Inject constructor(
                 )
             }
         }
+        // 当前线路不可用（或明显更慢）时直接切到最快可用线路：诊断不只
+        // 报病，顺手把 App 修好，用户下一次搜索就走可用线路。
+        val best = working.firstOrNull()
+        if (best != null && best.first != current) {
+            runCatching { baseUrlRepository.setBaseUrl(best.first) }
+            report.appendLine("  已切换到最快可用线路: ${best.first}")
+        }
         report.appendLine()
 
-        report.appendLine("== eAPI 搜索（当前线路，匿名） ==")
-        val search = networkClient.postForm(
-            urlOrPath = "$current/eapi/book/search",
-            fields = mapOf("message" to "test", "page" to 1, "limit" to 5),
-            headers = mapOf("source" to "android"),
-            parse = { it },
-        )
+        report.appendLine("== eAPI 搜索（走过线路故障转移，匿名） ==")
+        val search = domainFailover.run { base ->
+            networkClient.postForm(
+                urlOrPath = "$base/eapi/book/search",
+                fields = mapOf("message" to "test", "page" to 1, "limit" to 5),
+                headers = mapOf("source" to "android"),
+                parse = { it },
+                baseUrlOverride = base,
+            )
+        }
         when (search) {
             is AppResult.Success -> report.appendLine(
                 "  OK ${search.value.length} 字节: " + search.value.take(90),
             )
             is AppResult.Failure -> report.appendLine("  失败: " + describe(search.error))
         }
+        val after = runCatching { baseUrlRepository.baseUrl.first() }
+            .getOrDefault(current)
+        if (after != current) report.appendLine("  已自动切换到: $after")
 
         report.toString()
     }
