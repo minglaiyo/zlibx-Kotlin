@@ -12,7 +12,13 @@ object NetworkConstants {
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 " +
             "Safari/537.36"
 
-    const val CONNECT_TIMEOUT_MILLIS: Long = 10_000
+    /**
+     * 建连超时。原版 `createDio` 是 10s，但这里降到 5s：同一域名常解析出
+     * 多个 Cloudflare 地址，其中一个在当前网络被阻断时，10s 会让用户对着
+     * 一个死 IP 干等；5s 仍高于国内到 Cloudflare 的正常建连时间（实测
+     * 1.5～3s）。
+     */
+    const val CONNECT_TIMEOUT_MILLIS: Long = 5_000
     const val READ_TIMEOUT_MILLIS: Long = 30_000
     const val WRITE_TIMEOUT_MILLIS: Long = 30_000
 
