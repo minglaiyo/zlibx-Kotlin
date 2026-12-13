@@ -47,4 +47,11 @@
     <string name="settings_about">关于</string>
     <string name="settings_version">版本 %1$s</string>
     <string name="settings_stage">当前阶段：2（搜索）</string>
+    <string name="settings_network">网络</string>
+    <string name="settings_diagnostics">网络诊断</string>
+    <string name="settings_diagnostics_summary">检查 DNS 解析、线路连通性与搜索接口</string>
+    <string name="diagnostics_title">网络诊断</string>
+    <string name="diagnostics_rerun">重新诊断</string>
+    <string name="diagnostics_copy">复制报告</string>
+    <string name="diagnostics_running">正在诊断…</string>
 </resources>
