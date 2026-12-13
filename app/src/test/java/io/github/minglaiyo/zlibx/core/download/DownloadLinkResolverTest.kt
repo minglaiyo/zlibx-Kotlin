@@ -24,14 +24,23 @@ class DownloadLinkResolverTest {
     @Before
     fun setUp() {
         server = MockWebServer()
-        // 解析器强制 https 链接（生产语义），自签证书对齐它。
+        // 解析器强制 https 链接（生产语义）。服务端用仓库里的自签
+        // keystore 提供证书（KeyManager），客户端 trust-all——自签
+        // 测试证书即可。
+        val keyStore = java.security.KeyStore.getInstance("PKCS12")
+        javaClass.classLoader!!.getResourceAsStream("mock-server.p12").use {
+            keyStore.load(it, "mockpassword".toCharArray())
+        }
+        val keyManagerFactory = javax.net.ssl.KeyManagerFactory.getInstance(
+            javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm(),
+        ).apply { init(keyStore, "mockpassword".toCharArray()) }
         val trustAll = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
             override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {}
             override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
         }
         val ssl = SSLContext.getInstance("TLS")
-        ssl.init(null, arrayOf(trustAll), SecureRandom())
+        ssl.init(keyManagerFactory.keyManagers, arrayOf(trustAll), SecureRandom())
         server.useHttps(ssl.socketFactory, false)
         server.start()
         val client = OkHttpClient.Builder()
