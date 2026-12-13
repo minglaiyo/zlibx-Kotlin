@@ -112,17 +112,21 @@ class NetworkClient @Inject constructor(
     }
 
     /**
-     * 域名探测用的原始 GET（对照 Flutter DomainProbe）：不跟随重定向、
-     * 不带 Cookie（探测不发任何凭据）、8 秒超时。返回状态码、响应头与
-     * 正文；传输失败返回 null。调用方自己走重定向链、判墙与环。
+     * 域名探测用的原始 GET（对照 Flutter DomainProbe / speed_test_provider）：
+     * 默认不跟随重定向、不带 Cookie（探测不发任何凭据）、8 秒超时。返回
+     * 状态码、响应头与正文；传输失败返回 null。
+     *
+     * [followRedirects] = true 时交给 OkHttp 自动跟随（最多 20 跳），用于
+     * 与 Flutter `_checkDomain`（HttpClient 默认跟随）一致的线路测速。
      */
     suspend fun probeGet(
         url: String,
         headers: Map<String, String> = emptyMap(),
+        followRedirects: Boolean = false,
     ): ProbeResponse? {
         val probeClient = okHttpClient.newBuilder()
-            .followRedirects(false)
-            .followSslRedirects(false)
+            .followRedirects(followRedirects)
+            .followSslRedirects(followRedirects)
             .cookieJar(okhttp3.CookieJar.NO_COOKIES)
             .connectTimeout(PROBE_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
             .readTimeout(PROBE_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)

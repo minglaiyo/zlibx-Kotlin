@@ -11,7 +11,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,19 +18,17 @@ import javax.inject.Singleton
  * Z-Library 域名故障转移，照 Flutter 版的做法：
  *
  * - 候选线路 = open-slum.org 的 Z-Library 镜像（SLUM 顺序）在前 +
- *   内置域名全表（kBuiltInDomains）在后，按 host 去重
- *   （domain_provider.dart 的 domainListProvider）。
- * - 探测照 DomainProbe：GET 站点根路径、手动走重定向链（最多 3 跳）、
- *   DiamWall 307 是墙不跟随、同 URL 两次是环、跳到家族外 host 先用
- *   匿名 `GET /eapi/info/domains` 验证（success:1 且返回域名含家族
- *   host 才采纳）。终点状态 < 400 算通。
- * - 全部候选并发探测（mirror_speed_test.dart 的测速方式），通的里面
- *   选最快的切换并固化为当前域名（domainProvider.setDomain）。
+ *   内置域名全表（kBuiltInDomains，含服务端 advertise 的新域名）在后，
+ *   按 host 去重（domain_provider.dart 的 domainListProvider）。
+ * - 可用性判定与 Flutter 选择线路弹窗的测速一致
+ *   （speed_test_provider._checkDomain）：GET `/eapi/info/languages`，
+ *   跟随重定向，**2xx 算通**。早期版本用根页面探测，会被 CF 挑战/307
+ *   墙误判为不可达。
+ * - 全部候选并发探测，通的里面选最快的切换并固化为当前域名。
  * - 探测不带任何凭据（无 Cookie），与 Flutter 一致。
  *
  * 与 Flutter 的差别只有触发时机：Flutter 是选线页/测速时选线，搜索
  * 本身不换线；这里在当前域名请求传输失败/5xx 时跑同一套选线再重放。
- * discovered_hosts 的持久化与冷启动复验没搬（选线页的事）。
  */
 @Singleton
 class DomainFailover @Inject constructor(
@@ -139,103 +136,26 @@ class DomainFailover @Inject constructor(
     }
 
     /**
-     * DomainProbe.probe 的移植：GET 根路径手动走重定向链。
-     * 返回可用的 baseUrl（采纳的重定向目标或候选本身），不通返回 null。
+     * 线路可用性判定，与 Flutter `speed_test_provider._checkDomain`（选择
+     * 线路弹窗的测速）完全一致：GET `/eapi/info/languages`、客户端自动
+     * 跟随重定向、**2xx 算通**。
+     *
+     * 这比根页面探测准：根页面经常被 CF 挑战/307 墙住（DomainProbe 会判
+     * 成 wall/failed），而 eAPI 端点才是搜索真正要走的路径。原版 48 条
+     * 线路全部用这个判据测速，用户在设备上能选中可用线路，说明它就是
+     * 该网络下"能用"的判据。
      */
     private suspend fun probe(candidate: String): String? {
-        var current = "$candidate/"
-        val visited = HashSet<String>()
-        visited.add(urlKey(current))
-        var hops = 0
-        while (true) {
-            val response = networkClient.probeGet(current) ?: return null
-            val code = response.status
-            if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308) {
-                return if (code < 400) candidate else null
-            }
-            // DiamWall 307 是墙，不是重定向：不跟随。
-            if (isDiamWallResponse(code, response)) return null
-            val location = response.header("location")
-            if (location.isNullOrEmpty()) return null
-            val next = current.toHttpUrlOrNull()?.resolve(location)?.toString()
-                ?: return null
-            val nextUrl = next.toHttpUrlOrNull() ?: return null
-            if (nextUrl.scheme != "https" && !isLoopbackTestHost(nextUrl.host)) return null
-            val key = urlKey(next)
-            if (visited.contains(key)) return null // 重定向环
-            if (hops >= MAX_HOPS) return null
-            val currentHost = current.toHttpUrlOrNull()?.host?.lowercase()
-            if (nextUrl.host.lowercase() != currentHost) {
-                // 跳到别的 host：家族 host 直接跟；家族外先匿名验证，
-                // 验证通过才采纳为当前域名。
-                if (isZlibFamilyHost(nextUrl.host)) {
-                    visited.add(key)
-                    current = next
-                    hops++
-                    continue
-                }
-                val authority = authorityOf(next)
-                return if (verifyRedirectTarget(authority)) {
-                    "https://$authority"
-                } else {
-                    null
-                }
-            }
-            visited.add(key)
-            current = next
-            hops++
-        }
-    }
-
-    /** 家族外重定向目标的匿名验证（DomainProbe._verifyRedirectTarget）。 */
-    private suspend fun verifyRedirectTarget(authority: String): Boolean {
         val response = networkClient.probeGet(
-            "https://$authority/eapi/info/domains",
-            headers = mapOf("source" to "android", "Accept" to "application/json"),
-        ) ?: return false
-        if (response.status >= 400 || response.body.isEmpty()) return false
-        return try {
-            val root = JSONObject(response.body)
-            val success = root.opt("success")
-            val ok = success == 1 || success == true || success == "1"
-            if (!ok) return false
-            val domains = root.optJSONArray("domains") ?: return false
-            (0 until domains.length()).any { index ->
-                domains.optString(index).let { it.isNotEmpty() && isZlibFamilyHost(it) }
-            }
-        } catch (e: Exception) {
-            false
-        }
+            "$candidate$HEALTH_PATH",
+            followRedirects = true,
+        ) ?: return null
+        return if (response.status in 200..299) candidate else null
     }
-
-    private fun authorityOf(url: String): String {
-        val parsed = url.toHttpUrlOrNull() ?: return url
-        return if (parsed.port == 443) parsed.host else "${parsed.host}:${parsed.port}"
-    }
-
-    private fun urlKey(url: String): String {
-        val parsed = url.toHttpUrlOrNull() ?: return url
-        val path = parsed.encodedPath.ifEmpty { "/" }
-        val query = parsed.encodedQuery?.let { "?$it" } ?: ""
-        return "${parsed.scheme}://${parsed.host}:${parsed.port}$path$query"
-    }
-
-    /** 单测的 MockWebServer 是 http://localhost，生产候选恒为 https。 */
-    private fun isLoopbackTestHost(host: String): Boolean =
-        host == "localhost" || host == "127.0.0.1"
 
     companion object {
-        /** DomainProbe.maxHops。 */
-        const val MAX_HOPS: Int = 3
-
-        /** zlib_error.dart 的 isDiamWallResponse：307 + Server 含 DiamWall 或 __diamwall cookie。 */
-        fun isDiamWallResponse(status: Int, response: NetworkClient.ProbeResponse): Boolean {
-            if (status != 307) return false
-            val server = response.header("server") ?: ""
-            if (server.lowercase().contains("diamwall")) return true
-            val cookies = response.headers["set-cookie"] ?: emptyList()
-            return cookies.any { it.trim().lowercase().startsWith("__diamwall=") }
-        }
+        /** 线路健康检查路径（Flutter speed_test_provider._checkDomain 同款）。 */
+        const val HEALTH_PATH: String = "/eapi/info/languages"
 
         /** host_utils.dart 的家族后缀白名单（singlelogin.* 故意不在内）。 */
         private val ZLIB_FAMILY_SUFFIXES = setOf(

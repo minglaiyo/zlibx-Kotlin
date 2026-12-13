@@ -15,6 +15,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import io.github.minglaiyo.zlibx.feature.diagnostics.DiagnosticsScreen
 import io.github.minglaiyo.zlibx.feature.library.LibraryScreen
 import io.github.minglaiyo.zlibx.feature.search.SearchScreen
 import io.github.minglaiyo.zlibx.feature.settings.SettingsScreen
@@ -53,7 +54,15 @@ fun ZlibxApp() {
         ) {
             composable(TopLevelDestination.SEARCH.route) { SearchScreen() }
             composable(TopLevelDestination.LIBRARY.route) { LibraryScreen() }
-            composable(TopLevelDestination.SETTINGS.route) { SettingsScreen() }
+            composable(TopLevelDestination.SETTINGS.route) {
+                SettingsScreen(onOpenDiagnostics = { navController.navigate(DIAGNOSTICS_ROUTE) })
+            }
+            composable(DIAGNOSTICS_ROUTE) {
+                DiagnosticsScreen(onBack = { navController.popBackStack() })
+            }
         }
     }
 }
+
+/** 网络诊断页路由（设置页入口）。 */
+const val DIAGNOSTICS_ROUTE: String = "diagnostics"
