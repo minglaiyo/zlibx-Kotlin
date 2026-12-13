@@ -37,11 +37,21 @@ object BaseUrls {
     const val DEFAULT: String = "https://bookroom.lifestyle"
 
     /**
-     * Z-Library 内置候选域名，照抄 Flutter 版
+     * Z-Library 内置候选域名。前置 open-slum.org 当前在线的 zlibrary 家族
+     * 镜像（2026-12 实测；即 Flutter 原版经 SLUM 目录能自动发现而 41 个
+     * 旧表缺失的新一代域名），后接 Flutter 版
      * `lib/providers/domain_provider.dart` 的 `kBuiltInDomains` 全表
      * （41 个，顺序一致）。只放裸 host，不带 scheme/path。
      */
     val ZLIBRARY_MIRRORS: List<String> = listOf(
+        // open-slum.org/zlibrary.html 当前在线（SLUM 实测）
+        "z-library.sk",
+        "z-lib.sk",
+        "1lib.sk",
+        "z-lib.gl",
+        "go-to-library.sk",
+        "library-access.sk",
+        // kBuiltInDomains 全表（41 个，顺序一致）
         "bookroom.lifestyle",
         "bibliotheca.world",
         "bibliotheca.study",
