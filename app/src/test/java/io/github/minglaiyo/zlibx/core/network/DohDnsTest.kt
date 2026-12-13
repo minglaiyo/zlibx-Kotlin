@@ -76,12 +76,14 @@ class DohDnsTest {
     }
 
     @Test
-    fun `default chain is doh-doh-system`() {
+    fun `default chain is alidns-tencent-cf-google-system`() {
         val dns = DohDns.createDefault()
-        assertEquals(3, dns.sources.size)
-        // 前两级必须是 DoH 实现，兜底是系统解析。
+        assertEquals(5, dns.sources.size)
+        // 前四级必须是 DoH 实现，国内可达源（阿里/腾讯）在最前，兜底系统解析。
         assertTrue(dns.sources[0] is DnsOverHttps)
         assertTrue(dns.sources[1] is DnsOverHttps)
-        assertTrue(dns.sources[2] === Dns.SYSTEM)
+        assertTrue(dns.sources[2] is DnsOverHttps)
+        assertTrue(dns.sources[3] is DnsOverHttps)
+        assertTrue(dns.sources[4] === Dns.SYSTEM)
     }
 }
