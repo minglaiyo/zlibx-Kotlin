@@ -154,3 +154,59 @@ object EapiBookJson {
     }
 
     fun parseDetail(obj: JSONObject): BookDetail {
+        val id = when (val raw = obj.opt("id")) {
+            is Number -> raw.toLong().toString()
+            is String -> raw
+            else -> "0"
+        }
+        return BookDetail(
+            id = id,
+            title = cleanString(obj.opt("title")) ?: "",
+            hash = cleanString(obj.opt("hash")) ?: cleanString(obj.opt("hashId")),
+            href = cleanString(obj.opt("href")),
+            author = obj.optJSONArray("author")?.let { array ->
+                (0 until array.length()).joinToString(", ") { array.optString(it) }
+            }?.takeIf { it.isNotEmpty() }
+                ?: cleanString(obj.opt("author")),
+            cover = cleanString(obj.opt("cover")),
+            description = cleanString(obj.opt("description")),
+            publisher = cleanString(obj.opt("publisher")),
+            year = when (val raw = obj.opt("year")) {
+                is Number -> raw.toInt()
+                is String -> raw.toIntOrNull()
+                else -> null
+            },
+            language = cleanString(obj.opt("language")),
+            categories = obj.optJSONArray("categories")?.let { array ->
+                (0 until array.length()).mapNotNull { i -> cleanString(array.opt(i)) }
+            } ?: emptyList(),
+            pages = when (val raw = obj.opt("pages")) {
+                is Number -> raw.toInt()
+                is String -> raw.toIntOrNull()
+                else -> null
+            },
+            series = cleanString(obj.opt("series")),
+            volume = cleanString(obj.opt("volume")),
+            edition = cleanString(obj.opt("edition")),
+            extension = cleanString(obj.opt("extension")),
+            filesizeBytes = when (val raw = obj.opt("filesize")) {
+                is Number -> raw.toLong()
+                is String -> raw.toLongOrNull()
+                else -> null
+            },
+            filesizeString = cleanString(obj.opt("filesizeString")),
+            isbn10 = cleanString(obj.opt("isbn10")),
+            isbn13 = cleanString(obj.opt("isbn13")),
+            ipfsCid = cleanString(obj.opt("ipfsCid")),
+            ratingInterest = listOf("ratingInterest", "rating_interest")
+                .firstNotNullOfOrNull { key ->
+                    obj.optDouble(key, Double.NaN).takeIf { !it.isNaN() }
+                },
+            ratingQuality = listOf("ratingQuality", "rating_quality")
+                .firstNotNullOfOrNull { key ->
+                    obj.optDouble(key, Double.NaN).takeIf { !it.isNaN() }
+                },
+            readOnlineUrl = cleanString(obj.opt("readOnlineUrl")),
+        )
+    }
+}
