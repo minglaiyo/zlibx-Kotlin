@@ -6,7 +6,7 @@ import okhttp3.OkHttpClient
 import okhttp3.dnsoverhttps.DnsOverHttps
 import java.net.InetAddress
 import java.net.UnknownHostException
-import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.ArrayList
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -56,15 +56,17 @@ class DohDns(
             return addresses
         }
         val deadline = System.nanoTime() + LOOKUP_BUDGET_NANOS
-        val futures = ConcurrentLinkedQueue<Future<List<InetAddress>>>()
+        val futures = ArrayList<Future<List<InetAddress>>>(sources.size)
         for (dns in sources) {
-            futures.add(DNS_POOL.submit {
-                try {
-                    dns.lookup(hostname)
-                } catch (_: Exception) {
-                    emptyList()
-                }
-            })
+            futures.add(
+                DNS_POOL.submit<List<InetAddress>> {
+                    try {
+                        dns.lookup(hostname)
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                },
+            )
         }
         val perSource = futures.map { future ->
             val remaining = deadline - System.nanoTime()
