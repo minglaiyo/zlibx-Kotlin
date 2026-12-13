@@ -6,51 +6,153 @@ import okhttp3.OkHttpClient
 import okhttp3.dnsoverhttps.DnsOverHttps
 import java.net.InetAddress
 import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 加密 DNS（DNS over HTTPS），按源顺序尝试、全失败回退系统 DNS。
+ * 加密 DNS（DNS over HTTPS）+ 多源交叉验证。
  *
  * 背景（Flutter 原版 network_error.dart 对 DNS 失败的提示就是官方答案）：
  * 部分运营商对 Z-Library 域名族做 DNS 污染，系统解析全部失败而网络本身
  * 可达（浏览器自带 Secure DNS 所以打得开、App 却「域名解析失败」）。这里
  * 把原版「请把 DNS 改成 1.1.1.1 / 8.8.8.8」的建议自动化进 App：
  *
- * 1. DoH 阿里 dns.alidns.com（223.5.5.5 bootstrap，国内网络稳定可达，
- *    实测对域名族解析无污染）；
+ * 1. DoH 阿里 dns.alidns.com（223.5.5.5 bootstrap，国内网络稳定可达）；
  * 2. DoH 腾讯 doh.pub（119.29.29.29 bootstrap，同上）；
  * 3. DoH 1.1.1.1（IP 直连；部分网络 443 被阻断，仅作补充）；
  * 4. DoH dns.google（8.8.8.8 bootstrap，海外/补充）；
  * 5. 系统 DNS 兜底（全部 DoH 不可用时保持原行为）。
  *
- * 实测（2026-12）：阿里/腾讯 DoH 解析 bookroom.lifestyle 得到真实
- * Cloudflare CDN IP（104.21.16.166 / 172.67.214.220），该 IP 直连
- * eAPI 搜索返回 success:1——封锁只在 DNS 层，DoH 覆盖即恢复可用。
- * 而 1.1.1.1 的 DoH 端点在污染网络下往往整体不可达（首版仅用 CF/G
- * 失败的原因），故国内源必须放最前。DoH 生效后 SLUM 目录
- * （open-slum.org）也能在污染网络下拉取，为故障转移补上最新镜像。
+ * 实测（2026-12）两个新事实，催生了本版的两项加固：
+ *
+ * a) **国内公共 DoH 也会返回被污染的假 IP**：GFW 在国内递归解析器到境外
+ *    权威服务器的路径上注入假应答，所以阿里/腾讯 DoH 对 z-library.sk
+ *    返回 31.13.x（Facebook 段）、216.146.x、128.242.x 等假地址，且两个
+ *    源给出的假 IP 互不相同（注入是随机的）。[isPoisonAddress] 把已知
+ *    GFW 假 IP 段从每个源的结果里剔除。
+ * b) **真 IP 稳定、假 IP 随机**：多个源都返回的地址（共识）几乎必然是真
+ *    的。[lookup] 并发查询全部源（限时），先返回共识 IP，其次返回任何
+ *    未被判为污染的 IP；全部为空才抛 UnknownHostException。
  *
  * 只解 DNS 污染；若封锁是 SNI/IP 级（连接被掐断），DoH 无能为力，需 VPN。
  * 查询仅含被解析的域名，不携带任何用户数据。
  */
 class DohDns(
-    /** 按优先级排列的 DNS 源；某个源抛异常或返回空则换下一个。 */
+    /** 按优先级排列的 DNS 源；并发查询，限时汇总。 */
     val sources: List<Dns>,
 ) : Dns {
 
     override fun lookup(hostname: String): List<InetAddress> {
-        for (dns in sources) {
-            try {
-                val addresses = dns.lookup(hostname)
-                if (addresses.isNotEmpty()) return addresses
+        if (sources.size == 1) {
+            // 单源（单测/自定义）：直接取，仍过滤污染段。
+            val addresses = try {
+                sources.single().lookup(hostname)
             } catch (_: Exception) {
-                // 该源不可用（污染/超时/网络异常），换下一个。
+                emptyList()
+            }.filter { !isPoisonAddress(it) }
+            if (addresses.isEmpty()) throw UnknownHostException("no usable address for $hostname")
+            return addresses
+        }
+        val deadline = System.nanoTime() + LOOKUP_BUDGET_NANOS
+        val futures = ConcurrentLinkedQueue<Future<List<InetAddress>>>()
+        for (dns in sources) {
+            futures.add(DNS_POOL.submit {
+                try {
+                    dns.lookup(hostname)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            })
+        }
+        val perSource = futures.map { future ->
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0) {
+                future.cancel(true)
+                emptyList()
+            } else {
+                try {
+                    future.get(remaining, TimeUnit.NANOSECONDS)
+                } catch (_: Exception) {
+                    future.cancel(true)
+                    emptyList()
+                }
             }
         }
-        throw UnknownHostException("all DNS sources failed for $hostname")
+        // 逐源剔除污染段。
+        val clean = perSource.map { list -> list.filter { !isPoisonAddress(it) } }
+        // 共识统计：跨源去重后计数（同一源内的多条记录只算一次）。
+        val votes = HashMap<String, AtomicInteger>()
+        for (list in clean) {
+            for (key in list.map { it.hostAddress }.toSet()) {
+                votes.getOrPut(key) { AtomicInteger() }.incrementAndGet()
+            }
+        }
+        val consensus = clean.flatten()
+            .filter { (votes[it.hostAddress]?.get() ?: 0) >= 2 }
+            .distinct()
+        if (consensus.isNotEmpty()) return consensus
+        val anyClean = clean.flatten().distinct()
+        if (anyClean.isNotEmpty()) return anyClean
+        throw UnknownHostException("no usable address for $hostname (all sources failed or poisoned)")
     }
 
     companion object {
+
+        /**
+         * 单次查询的总时间预算：全部源并发跑，超时的源直接放弃。
+         * DNS 慢就尽快用已有结果，不拖累正常请求。
+         */
+        private val LOOKUP_BUDGET_NANOS: Long = TimeUnit.MILLISECONDS.toNanos(2_500)
+
+        /** 并发查询线程池（守护线程，进程级共享）。 */
+        private val DNS_POOL = java.util.concurrent.Executors.newCachedThreadPool { runnable ->
+            Thread(runnable, "doh-dns").apply { isDaemon = true }
+        }
+
+        /**
+         * 已知 GFW DNS 污染假 IP 段（2026-12 实测 + 长期公开记录的高频池）。
+         * 命中即丢弃——假 IP 是随机注入的，连接它们只有超时/TLS 失败。
+         */
+        private val POISON_RANGES = listOf(
+            "31.13.64.0/18",      // Facebook 段（z-library.sk 实测假 IP 31.13.68.169）
+            "104.244.40.0/21",    // Twitter 段（workers.dev 实测假 IP 104.244.46.185）
+            "128.242.0.0/16",     // 1lib.sk / article.sk 实测假 IP
+            "216.146.0.0/16",     // 腾讯 DoH 对多个被污染域名的假 IP
+            "45.148.10.0/24",     // article.sk 腾讯假 IP
+            "23.225.141.0/24",    // articles.sk 阿里假 IP
+            "69.63.176.0/20",     // Facebook 老段
+        )
+
+        /** 地址是否落在已知污染假 IP 段内。 */
+        fun isPoisonAddress(address: InetAddress): Boolean {
+            if (address is java.net.Inet6Address) return false
+            val bytes = address.address
+            if (bytes.size != 4) return false
+            val value = ((bytes[0].toInt() and 0xFF) shl 24) or
+                ((bytes[1].toInt() and 0xFF) shl 16) or
+                ((bytes[2].toInt() and 0xFF) shl 8) or
+                (bytes[3].toInt() and 0xFF)
+            return POISON_RANGES.any { inCidr(value, it) }
+        }
+
+        private fun inCidr(value: Int, cidr: String): Boolean {
+            val parts = cidr.split("/")
+            val network = inetToValue(InetAddress.getByName(parts[0]))
+            val prefix = parts[1].toInt()
+            if (prefix <= 0) return true
+            val mask = (-1 shl (32 - prefix))
+            return (value and mask) == (network and mask)
+        }
+
+        private fun inetToValue(address: InetAddress): Int {
+            val bytes = address.address
+            return ((bytes[0].toInt() and 0xFF) shl 24) or
+                ((bytes[1].toInt() and 0xFF) shl 16) or
+                ((bytes[2].toInt() and 0xFF) shl 8) or
+                (bytes[3].toInt() and 0xFF)
+        }
 
         /** 默认源链：DoH 阿里 → DoH 腾讯 → DoH 1.1.1.1 → DoH dns.google → 系统。 */
         fun createDefault(): DohDns {
