@@ -97,6 +97,17 @@ class DohDns(
         if (consensus.isNotEmpty()) return consensus
         val anyClean = clean.flatten().distinct()
         if (anyClean.isNotEmpty()) return anyClean
+        // 最后一层兜底：DoH 全灭（运营商阻断 DoH、或设备本身只能走运营商
+        // 递归解析器）时，再做一次**不受 2.5s 预算限制**的系统解析。系统源
+        // 虽然也在 sources 里，但慢于此预算就会被丢弃。宁可返回一个可能被
+        // 污染的地址（连接层还有机会失败一次），也不要直接 NO_ROUTE 让上层
+        // 放弃——Flutter 原版从来只有系统 DNS 这一条路。
+        val system = try {
+            Dns.SYSTEM.lookup(hostname)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (system.isNotEmpty()) return system
         throw UnknownHostException("no usable address for $hostname (all sources failed or poisoned)")
     }
 
