@@ -93,10 +93,10 @@ class DomainFailover @Inject constructor(
      * 候选合并（domainListProvider）：SLUM 镜像在前、内置全表在后，
      * 按 host 小写去重。当前域名已确认不可达，不再测它。
      */
-    private suspend fun candidates(current: String): List<String> {
+    private suspend fun candidates(current: String, includeCurrent: Boolean): List<String> {
         mirrorsOverride?.let { override ->
             return override.map { normalizeCandidate(it) }
-                .filter { it != current }
+                .filter { includeCurrent || it != current }
                 .distinct()
         }
         val slum = runCatching { mirrorProvider.mirrors(SearchSource.ZLIBRARY) }
@@ -108,7 +108,9 @@ class DomainFailover @Inject constructor(
             val host = candidate.toHttpUrlOrNull()?.host?.lowercase() ?: continue
             if (seen.add(host)) merged.add(candidate)
         }
-        return merged.filter { it != current }
+        if (!includeCurrent) return merged.filter { it != current }
+        // 当前线路排最前：它可用时第一轮就返回，避免无谓地把 50 条测完。
+        return listOf(current) + merged.filter { it != current }
     }
 
     private fun normalizeCandidate(raw: String): String {
@@ -121,14 +123,39 @@ class DomainFailover @Inject constructor(
     }
 
     /**
+     * 冷启动预热：当前线路可用就什么都不做，不可用就切到候选里第一个能通的。
+     *
+     * 为什么不在搜索时才做：当前线路挂在坏 IP 上时，第一次搜索要先等满
+     * connectTimeout 才触发故障转移，用户看到的是十几秒白屏。启动时在
+     * 后台跑一遍，等用户输入完关键词，线路往往已经切好了。
+     *
+     * 失败静默：搜索路径上还有一次同样的故障转移兜底，启动预热不是必需。
+     */
+    suspend fun warmUp(): String? {
+        if (!enabled) return null
+        val current = baseUrlRepository.baseUrl.first()
+        val working = pickWorkingDomain(current, includeCurrent = true) ?: return null
+        if (working != current) {
+            runCatching { baseUrlRepository.setBaseUrl(working) }
+        }
+        return working
+    }
+
+    /**
      * 并发探测候选，**第一个通的立刻返回**（不再等全部测完再挑最快）。
      *
      * 原实现无限并发：50 个候选同时发出，每个请求的 DNS 又要查五个源，
      * 瞬间打满 DoH 的每主机并发配额，结果所有探测一起卡到超时——找不出
      * 任何可用线路。现在限并发，并且谁先成功就用谁，其余取消。
+     *
+     * [includeCurrent] 为 true 时把当前线路放在最前面：它可用就第一时间
+     * 返回，不会为了「找最快」把整轮探测跑完。
      */
-    private suspend fun pickWorkingDomain(current: String): String? {
-        val candidates = candidates(current)
+    private suspend fun pickWorkingDomain(
+        current: String,
+        includeCurrent: Boolean = false,
+    ): String? {
+        val candidates = candidates(current, includeCurrent)
         if (candidates.isEmpty()) return null
         return withContext(Dispatchers.IO) {
             val limit = Semaphore(PROBE_CONCURRENCY)

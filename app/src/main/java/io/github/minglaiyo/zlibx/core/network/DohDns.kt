@@ -173,8 +173,19 @@ class DohDns(
     private fun orderByReachability(addresses: List<InetAddress>): List<InetAddress> {
         if (addresses.size < 2) return addresses
         val probed = addresses.take(REACHABILITY_PROBE_LIMIT)
-        val latencies = probed.associateWith { address ->
-            reachabilityMillis(address)
+        // 并行探测：串行两个地址要 800ms，批量解析时会把 2.5s 的 DNS 预算
+        // 直接顶穿（0.5.2 就是这样把 10/50 打成 0/50 的）。并行后总耗时
+        // 只是一个探测超时。
+        val futures = probed.associateWith { address ->
+            REACHABILITY_POOL.submit<Long> { reachabilityMillis(address) }
+        }
+        val latencies = futures.mapValues { (_, future) ->
+            try {
+                future.get(REACHABILITY_TIMEOUT_MILLIS + 150, TimeUnit.MILLISECONDS)
+            } catch (_: Exception) {
+                future.cancel(true)
+                Long.MAX_VALUE
+            }
         }
         return addresses.sortedBy { latencies[it] ?: Long.MAX_VALUE / 2 }
     }
@@ -201,7 +212,7 @@ class DohDns(
          * 单次查询的总时间预算：全部源并发跑，超时的源直接放弃。
          * DNS 慢就尽快用已有结果，不拖累正常请求。
          */
-        private val LOOKUP_BUDGET_NANOS: Long = TimeUnit.MILLISECONDS.toNanos(2_500)
+        private val LOOKUP_BUDGET_NANOS: Long = TimeUnit.MILLISECONDS.toNanos(3_500)
 
         /** 拿到第一个干净答案后，继续等其它源做共识的时间窗。 */
         private val CONSENSUS_WINDOW_NANOS: Long = TimeUnit.MILLISECONDS.toNanos(300)
@@ -215,16 +226,25 @@ class DohDns(
         /** 并发查询线程上限；固定池防止几十个域名同时解析时线程爆掉。 */
         private const val DNS_POOL_SIZE = 24
 
+        /** 可达性探测独立线程池：不能和 DNS 池共用，否则解析线程等探测会死锁。 */
+        private const val REACHABILITY_POOL_SIZE = 8
+
         /** 最多对几个地址做 443 可达性预筛（按 DNS 返回顺序取前几个）。 */
         private const val REACHABILITY_PROBE_LIMIT = 2
 
         /** 单个地址的可达性探测超时：短到不拖慢首屏，长到能区分「通/不通」。 */
-        private const val REACHABILITY_TIMEOUT_MILLIS = 400L
+        private const val REACHABILITY_TIMEOUT_MILLIS = 300L
 
         /** 并发查询线程池（守护线程，进程级共享）。 */
         private val DNS_POOL = java.util.concurrent.Executors.newFixedThreadPool(DNS_POOL_SIZE) { runnable ->
             Thread(runnable, "doh-dns").apply { isDaemon = true }
         }
+
+        /** 可达性预筛线程池，与 DNS 池隔离。 */
+        private val REACHABILITY_POOL = java.util.concurrent.Executors
+            .newFixedThreadPool(REACHABILITY_POOL_SIZE) { runnable ->
+                Thread(runnable, "dns-reachability").apply { isDaemon = true }
+            }
 
         /**
          * 已知 GFW DNS 污染假 IP 段（2026-12 实测 + 长期公开记录的高频池）。
