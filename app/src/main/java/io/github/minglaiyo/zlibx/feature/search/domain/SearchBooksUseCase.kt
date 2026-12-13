@@ -1,6 +1,7 @@
 package io.github.minglaiyo.zlibx.feature.search.domain
 
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.TransientRetry
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -21,7 +22,11 @@ class SearchBooksUseCase @Inject constructor(
         page: Int,
     ): AppResult<SearchPage> {
         val blocked = searchPreferences.blockedKeywords.first()
-        return when (val result = repository.search(source, query, page)) {
+        // 线路阻断是间歇性的（真机 2026-12-14：同一分钟 0/50 全灭，
+        // 几秒后又能通）——失败自动补一次全链路重试（含故障转移重扫），
+        // 用户不必手点「重试」。
+        val result = TransientRetry.run { repository.search(source, query, page) }
+        return when (result) {
             is AppResult.Success -> AppResult.Success(
                 result.value.copy(
                     books = BlockedKeywords.filter(result.value.books, blocked),
