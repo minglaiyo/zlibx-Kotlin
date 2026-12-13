@@ -44,7 +44,30 @@ class DohDns(
     val sources: List<Dns>,
 ) : Dns {
 
+    /**
+     * 解析结果缓存。搜索、探测、下载会对同一批域名反复解析；没有缓存时
+     * 一次线路探测（几十个域名 × 五个源）会把 DoH 的每主机并发配额打满，
+     * 后到的查询全部排到超时——表现为「明明单个域名能解析，整体却全失败」。
+     */
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, CacheEntry>()
+
+    private class CacheEntry(
+        val addresses: List<InetAddress>,
+        val expiresAtMillis: Long,
+    )
+
     override fun lookup(hostname: String): List<InetAddress> {
+        val nowMillis = System.currentTimeMillis()
+        cache[hostname]?.let { entry ->
+            if (entry.expiresAtMillis > nowMillis) return entry.addresses
+            cache.remove(hostname, entry)
+        }
+        val resolved = resolve(hostname)
+        cache[hostname] = CacheEntry(resolved, nowMillis + CACHE_TTL_MILLIS)
+        return resolved
+    }
+
+    private fun resolve(hostname: String): List<InetAddress> {
         if (sources.size == 1) {
             // 单源（单测/自定义）：直接取，仍过滤污染段。
             val addresses = try {
@@ -68,20 +91,41 @@ class DohDns(
                 },
             )
         }
-        val perSource = futures.map { future ->
-            val remaining = deadline - System.nanoTime()
-            if (remaining <= 0) {
-                future.cancel(true)
-                emptyList()
-            } else {
-                try {
-                    future.get(remaining, TimeUnit.NANOSECONDS)
-                } catch (_: Exception) {
-                    future.cancel(true)
-                    emptyList()
-                }
+        // 「先到先得」：轮询已完成的源，拿到第一个干净答案后只再等
+        // CONSENSUS_WINDOW 收集共识，然后立刻返回。原实现按 sources 顺序
+        // 逐个 future.get()，最慢的源会把预算吃光——阿里 30ms 就返回的
+        // 结果，也要等 Google 的 2.5s 超时才能用。
+        val perSource = ArrayList<List<InetAddress>>(sources.size)
+        val pending = ArrayList(futures)
+        var firstCleanAt = 0L
+        while (pending.isNotEmpty()) {
+            if (System.nanoTime() >= deadline) break
+            val iterator = pending.iterator()
+            while (iterator.hasNext()) {
+                val future = iterator.next()
+                if (!future.isDone) continue
+                perSource.add(
+                    try {
+                        future.get()
+                    } catch (_: Exception) {
+                        emptyList()
+                    },
+                )
+                iterator.remove()
+            }
+            val hasClean = perSource.any { list -> list.any { !isPoisonAddress(it) } }
+            if (hasClean && firstCleanAt == 0L) firstCleanAt = System.nanoTime()
+            if (firstCleanAt != 0L && System.nanoTime() - firstCleanAt >= CONSENSUS_WINDOW_NANOS) {
+                break
+            }
+            try {
+                Thread.sleep(POLL_INTERVAL_MILLIS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                break
             }
         }
+        pending.forEach { it.cancel(true) }
         // 逐源剔除污染段。
         val clean = perSource.map { list -> list.filter { !isPoisonAddress(it) } }
         // 共识统计：跨源去重后计数（同一源内的多条记录只算一次）。
@@ -125,8 +169,20 @@ class DohDns(
          */
         private val LOOKUP_BUDGET_NANOS: Long = TimeUnit.MILLISECONDS.toNanos(2_500)
 
+        /** 拿到第一个干净答案后，继续等其它源做共识的时间窗。 */
+        private val CONSENSUS_WINDOW_NANOS: Long = TimeUnit.MILLISECONDS.toNanos(300)
+
+        /** 等待已完成的源的轮询间隔。 */
+        private const val POLL_INTERVAL_MILLIS: Long = 40
+
+        /** 解析结果缓存时长（域名 IP 变动远没有这么频繁）。 */
+        private const val CACHE_TTL_MILLIS: Long = 5 * 60 * 1000
+
+        /** 并发查询线程上限；固定池防止几十个域名同时解析时线程爆掉。 */
+        private const val DNS_POOL_SIZE = 24
+
         /** 并发查询线程池（守护线程，进程级共享）。 */
-        private val DNS_POOL = java.util.concurrent.Executors.newCachedThreadPool { runnable ->
+        private val DNS_POOL = java.util.concurrent.Executors.newFixedThreadPool(DNS_POOL_SIZE) { runnable ->
             Thread(runnable, "doh-dns").apply { isDaemon = true }
         }
 
@@ -177,7 +233,19 @@ class DohDns(
         fun createDefault(): DohDns {
             // DoH 查询专用客户端：干净（无业务拦截器/无 Cookie）、短超时，
             // DNS 慢就尽快换源，不拖累正常请求。
+            //
+            // dispatcher/连接池必须放大：DoH 的所有请求都打到同一台主机
+            // （dns.alidns.com 等），OkHttp 默认每主机只放 5 个并发，其余排队
+            // 到连接超时。线路探测一次要解析几十个域名，默认配额会让后到的
+            // 查询全部失败——这正是「单个域名能解析、整页却全红」的成因。
             val dohClient = OkHttpClient.Builder()
+                .dispatcher(
+                    okhttp3.Dispatcher().apply {
+                        maxRequests = 64
+                        maxRequestsPerHost = 32
+                    },
+                )
+                .connectionPool(okhttp3.ConnectionPool(24, 5, TimeUnit.MINUTES))
                 .connectTimeout(3, TimeUnit.SECONDS)
                 .readTimeout(4, TimeUnit.SECONDS)
                 .writeTimeout(4, TimeUnit.SECONDS)

@@ -187,10 +187,10 @@ class DiagnosticsRunner @Inject constructor(
     }
 
     private companion object {
-        /** 每条线路的探测超时；比单个域名 8s 短，避免整页卡太久。 */
-        const val PER_HOST_TIMEOUT_MILLIS = 5_000L
+        /** 每条线路的探测超时；与 DomainFailover 一致，避免整页卡太久。 */
+        const val PER_HOST_TIMEOUT_MILLIS = 4_000L
 
-        /** 并发探测条数：太多会挤爆 DNS/连接池，太少又慢。 */
-        const val PROBE_CONCURRENCY = 10
+        /** 并发探测条数：太高会把 DoH 的每主机配额与连接池一起打爆。 */
+        const val PROBE_CONCURRENCY = 6
     }
 }
