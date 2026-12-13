@@ -38,7 +38,7 @@ class DownloadLinkResolverTest {
                 .setHeader("Content-Type", "application/json")
                 .setBody("""{"success":1,"downloadLink":"https://cdn.example.com/file.pdf"}"""),
         )
-        val result = resolver.resolve(baseUrl(), "123", "abc")
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
         val link = (result as AppResult.Success).value as DownloadLinkResolver.Resolution.Link
         assertEquals("https://cdn.example.com/file.pdf", link.url)
     }
@@ -50,7 +50,7 @@ class DownloadLinkResolverTest {
                 .setHeader("Content-Type", "application/json")
                 .setBody("""{"success":1,"downloadLink":"/dl/123/file"}"""),
         )
-        val result = resolver.resolve(baseUrl(), "123", "abc")
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
         val link = (result as AppResult.Success).value as DownloadLinkResolver.Resolution.Link
         assertEquals(baseUrl() + "/dl/123/file", link.url)
     }
@@ -62,9 +62,9 @@ class DownloadLinkResolverTest {
                 .setHeader("Content-Type", "application/json")
                 .setBody("""{"success":1,"file":{"allowDownload":"0"},"error":"Daily limit reached"}"""),
         )
-        val result = resolver.resolve(baseUrl(), "123", "abc")
-        val error = (result as AppResult.Failure).error
-        assertTrue(error is AppError.Network && error.kind == io.github.minglaiyo.zlibx.core.common.NetworkKind.CLIENT)
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
+        val error = (result as AppResult.Failure).error as AppError.Network
+        assertTrue(error.kind == io.github.minglaiyo.zlibx.core.common.NetworkKind.CLIENT)
         assertEquals("Daily limit reached", error.message)
     }
 
@@ -75,8 +75,8 @@ class DownloadLinkResolverTest {
                 .setHeader("Content-Type", "application/json")
                 .setBody("""{"success":0,"error":"Invalid hash"}"""),
         )
-        val result = resolver.resolve(baseUrl(), "123", "abc")
-        val error = (result as AppResult.Failure).error
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
+        val error = (result as AppResult.Failure).error as AppError.Network
         assertEquals("Invalid hash", error.message)
     }
 
@@ -85,7 +85,7 @@ class DownloadLinkResolverTest {
         server.enqueue(
             MockResponse().setResponseCode(206).setBody("partial"),
         )
-        val result = resolver.resolve(baseUrl(), "123", "abc")
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
         val resolution = (result as AppResult.Success).value
         assertEquals(baseUrl() + "/eapi/book/123/abc/file", (resolution as DownloadLinkResolver.Resolution.EndpointIsFile).url)
     }
@@ -95,9 +95,9 @@ class DownloadLinkResolverTest {
         server.enqueue(
             MockResponse()
                 .setHeader("Content-Type", "application/octet-stream")
-                .setBody("PK\x03\x04-fake"),
+                .setBody("PK" + 3.toChar() + 4.toChar() + "-fake"),
         )
-        val result = resolver.resolve(baseUrl(), "123", "abc")
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
         val resolution = (result as AppResult.Success).value
         assertTrue(resolution is DownloadLinkResolver.Resolution.EndpointIsFile)
     }
@@ -109,7 +109,7 @@ class DownloadLinkResolverTest {
                 .setHeader("Content-Type", "text/html")
                 .setBody("""{"success":1,"url":"https://cdn.example.com/x.epub"}"""),
         )
-        val result = resolver.resolve(baseUrl(), "123", "abc")
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
         val link = (result as AppResult.Success).value as DownloadLinkResolver.Resolution.Link
         assertEquals("https://cdn.example.com/x.epub", link.url)
     }
@@ -121,7 +121,7 @@ class DownloadLinkResolverTest {
                 .setHeader("Content-Type", "text/html")
                 .setBody("<html><body>Just a moment...</body></html>"),
         )
-        val result = resolver.resolve(baseUrl(), "123", "abc")
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
         val error = (result as AppResult.Failure).error
         assertTrue(error is AppError.Network && error.message != null)
     }
@@ -133,7 +133,7 @@ class DownloadLinkResolverTest {
                 .setHeader("Content-Type", "application/json")
                 .setBody("""{"success":1,"downloadLink":"http://cdn.example.com/file.pdf"}"""),
         )
-        val result = resolver.resolve(baseUrl(), "123", "abc")
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
         assertTrue(result is AppResult.Failure)
     }
 
