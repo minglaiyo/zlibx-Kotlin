@@ -6,11 +6,15 @@ import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.feature.search.data.MirrorProvider
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -116,22 +120,41 @@ class DomainFailover @Inject constructor(
         }
     }
 
-    /** 并发探测全部候选，通的里面选最快的（测速选线）。 */
+    /**
+     * 并发探测候选，**第一个通的立刻返回**（不再等全部测完再挑最快）。
+     *
+     * 原实现无限并发：50 个候选同时发出，每个请求的 DNS 又要查五个源，
+     * 瞬间打满 DoH 的每主机并发配额，结果所有探测一起卡到超时——找不出
+     * 任何可用线路。现在限并发，并且谁先成功就用谁，其余取消。
+     */
     private suspend fun pickWorkingDomain(current: String): String? {
         val candidates = candidates(current)
         if (candidates.isEmpty()) return null
         return withContext(Dispatchers.IO) {
-            candidates.map { candidate ->
-                async {
-                    val start = System.nanoTime()
-                    val ok = probe(candidate)
-                    val elapsedMillis = (System.nanoTime() - start) / 1_000_000
-                    if (ok != null) ok to elapsedMillis else null
+            val limit = Semaphore(PROBE_CONCURRENCY)
+            val results = Channel<String>(Channel.UNLIMITED)
+            val remaining = AtomicInteger(candidates.size)
+            val jobs = candidates.map { candidate ->
+                launch {
+                    try {
+                        limit.withPermit {
+                            if (probe(candidate) != null) results.send(candidate)
+                        }
+                    } finally {
+                        // 无论成功、失败还是被取消都要计数，否则最后一个
+                        // 探测异常退出时 channel 不关闭，选线会一直挂着。
+                        if (remaining.decrementAndGet() == 0) results.close()
+                    }
                 }
-            }.awaitAll()
-                .filterNotNull()
-                .minByOrNull { it.second }
-                ?.first
+            }
+            val winner = try {
+                results.receive()
+            } catch (_: ClosedReceiveChannelException) {
+                null
+            }
+            jobs.forEach { it.cancel() }
+            results.close()
+            winner
         }
     }
 
@@ -149,6 +172,7 @@ class DomainFailover @Inject constructor(
         val response = networkClient.probeGet(
             "$candidate$HEALTH_PATH",
             followRedirects = true,
+            timeoutMillis = PROBE_TIMEOUT_MILLIS,
         ) ?: return null
         return if (response.status in 200..299) candidate else null
     }
@@ -156,6 +180,12 @@ class DomainFailover @Inject constructor(
     companion object {
         /** 线路健康检查路径（Flutter speed_test_provider._checkDomain 同款）。 */
         const val HEALTH_PATH: String = "/eapi/info/languages"
+
+        /** 单条候选的探测超时：比搜索请求短，避免整轮选线拖太久。 */
+        const val PROBE_TIMEOUT_MILLIS: Long = 4_000
+
+        /** 同时探测的候选数；太高会把 DNS 与连接池一起打爆。 */
+        private const val PROBE_CONCURRENCY = 12
 
         /** host_utils.dart 的家族后缀白名单（singlelogin.* 故意不在内）。 */
         private val ZLIB_FAMILY_SUFFIXES = setOf(
