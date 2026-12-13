@@ -1,6 +1,7 @@
 package io.github.minglaiyo.zlibx.feature.detail.data
 
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.TransientRetry
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
@@ -28,13 +29,16 @@ class EapiDetailSource @Inject constructor(
 ) {
 
     suspend fun fetch(bookId: String, hash: String): AppResult<BookDetail> {
-        val raw = domainFailover.run { baseUrlOverride ->
-            networkClient.get(
-                urlOrPath = "/eapi/book/$bookId/$hash",
-                headers = mapOf("source" to "android"),
-                parse = { it },
-                baseUrlOverride = baseUrlOverride,
-            )
+        // 与搜索同一策略：间歇性线路阻断自动补一次重试，不甩给用户手点。
+        val raw = TransientRetry.run { _attempt ->
+            domainFailover.run { baseUrlOverride ->
+                networkClient.get(
+                    urlOrPath = "/eapi/book/$bookId/$hash",
+                    headers = mapOf("source" to "android"),
+                    parse = { it },
+                    baseUrlOverride = baseUrlOverride,
+                )
+            }
         }
         return when (raw) {
             is AppResult.Success -> EapiBookJson.parseDetailResponse(raw.value)
