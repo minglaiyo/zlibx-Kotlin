@@ -38,7 +38,11 @@ class DownloadRepository @Inject constructor(
             wake()
             return existing
         }
-        val entity = (existing ?: DownloadEntity(bookId = book.id, hash = book.hash.orEmpty()))
+        val entity = (existing ?: DownloadEntity(
+            bookId = book.id,
+            hash = book.hash.orEmpty(),
+            title = book.title,
+        ))
             .copy(
                 hash = book.hash ?: existing?.hash.orEmpty(),
                 title = book.title,

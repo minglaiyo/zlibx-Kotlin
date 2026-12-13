@@ -128,14 +128,14 @@ class ResumableDownloader(private val client: OkHttpClient) {
 
     companion object {
         /** `Content-Range: bytes start-end/total` 的起点。 */
-        internal fun parseContentRangeStart(header: String): Long? {
-            val m = Regex("bytes\\s+(\\d+)-").find(header.trim()) ?: return null
+        internal fun parseContentRangeStart(header: String?): Long? {
+            val m = Regex("bytes\\s+(\\d+)-").find(header?.trim() ?: "") ?: return null
             return m.groupValues[1].toLongOrNull()
         }
 
         /** `Content-Range: bytes start-end/total` 或 `bytes *​/total` 的总长。 */
-        internal fun parseContentRangeTotal(header: String): Long? {
-            val m = Regex("bytes\\s+.*/(\\d+|\\*)").find(header.trim()) ?: return null
+        internal fun parseContentRangeTotal(header: String?): Long? {
+            val m = Regex("bytes\\s+.*/(\\d+|\\*)").find(header?.trim() ?: "") ?: return null
             val raw = m.groupValues[1]
             if (raw == "*") return null
             return raw.toLongOrNull()

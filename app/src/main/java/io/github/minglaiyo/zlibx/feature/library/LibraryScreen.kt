@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.library
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -155,7 +156,7 @@ private fun Modifier.clickableIfCompleted(item: DownloadEntity, onClick: () -> U
     if (item.state == DownloadEntity.STATE_COMPLETED &&
         item.contentUri != null
     ) {
-        androidx.compose.foundation.clickable(this, onClick = onClick)
+        this.clickable(onClick = onClick)
     } else {
         this
     }
