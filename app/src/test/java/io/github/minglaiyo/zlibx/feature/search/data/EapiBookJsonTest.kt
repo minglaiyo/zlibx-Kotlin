@@ -1,0 +1,107 @@
+package io.github.minglaiyo.zlibx.feature.search.data
+
+import io.github.minglaiyo.zlibx.core.common.AppError
+import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.NetworkKind
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * eAPI JSON 解析回归。重点覆盖真机 2026-12-14 发现的问题：
+ * eAPI 对缺失字符串字段返回**字面量 `"null"` 字符串**，不能渲染成
+ * 「null」一行。
+ */
+class EapiBookJsonTest {
+
+    // ---- 搜索行 ----
+
+    @Test
+    fun `null literal strings become null fields`() {
+        val book = EapiBookJson.parseBook(
+            JSONObject(
+                """
+                {
+                  "id": 5833054,
+                  "title": "鲁迅全集",
+                  "author": "鲁迅",
+                  "publisher": "null",
+                  "language": "null",
+                  "extension": "pdf",
+                  "cover": "null",
+                  "description": "null",
+                  "filesizeString": "16.3MB"
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertEquals("鲁迅", book.author)
+        assertNull(book.publisher)
+        assertNull(book.language)
+        assertNull(book.coverUrl)
+        assertNull(book.description)
+        assertEquals("pdf", book.format)
+        assertEquals("16.3MB", book.sizeText)
+    }
+
+    @Test
+    fun `author array still joins and empty strings stay null`() {
+        val book = EapiBookJson.parseBook(
+            JSONObject("""{"id":1,"title":"t","author":["A","B"],"publisher":""}"""),
+        )
+        assertEquals("A, B", book.author)
+        assertNull(book.publisher)
+    }
+
+    // ---- 详情响应 ----
+
+    @Test
+    fun `detail response with book object parses metadata`() {
+        val result = EapiBookJson.parseDetailResponse(
+            """
+            {"success":1,"book":{
+              "id": 5833054,
+              "title": "鲁迅全集",
+              "hash": "abcdef1234",
+              "author": "鲁迅",
+              "publisher": "null",
+              "year": "2015",
+              "pages": "2000",
+              "extension": "pdf",
+              "filesize": 17100000,
+              "isbn13": "9787020008728",
+              "ratingInterest": 57.0,
+              "categories": ["文学", "全集"]
+            }}
+            """.trimIndent(),
+        )
+        val detail = (result as AppResult.Success).value
+        assertEquals("5833054", detail.id)
+        assertEquals("abcdef1234", detail.hash)
+        assertEquals("鲁迅", detail.author)
+        assertNull(detail.publisher)
+        assertEquals(2015, detail.year)
+        assertEquals(2000, detail.pages)
+        assertEquals("pdf", detail.extension)
+        assertEquals(17100000L, detail.filesizeBytes)
+        assertEquals("9787020008728", detail.isbn13)
+        assertEquals(57.0, detail.ratingInterest!!, 0.001)
+        assertEquals(listOf("文学", "全集"), detail.categories)
+    }
+
+    @Test
+    fun `detail failure without success maps to client error`() {
+        val result = EapiBookJson.parseDetailResponse("""{"success":0,"error":"Access denied"}""")
+        val error = (result as AppResult.Failure).error
+        assertTrue(error is AppError.Network && error.kind == NetworkKind.CLIENT)
+    }
+
+    @Test
+    fun `detail response with top-level book fields parses too`() {
+        val result = EapiBookJson.parseDetailResponse("""{"success":1,"title":"t","id":9}""")
+        val detail = (result as AppResult.Success).value
+        assertEquals("9", detail.id)
+    }
+}

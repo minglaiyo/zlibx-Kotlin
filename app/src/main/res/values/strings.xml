@@ -29,6 +29,23 @@
     <string name="library_placeholder_title">书架还是空的</string>
     <string name="library_placeholder_body">收藏、书单、下载记录从阶段 4 开始按账号隔离落库。</string>
 
+    <string name="detail_title">书籍详情</string>
+    <string name="detail_download_coming">下载（引擎开发中）</string>
+    <string name="detail_read_online">在线阅读</string>
+    <string name="detail_section_description">简介</string>
+    <string name="detail_section_info">出版信息</string>
+    <string name="detail_info_format">格式</string>
+    <string name="detail_info_size">大小</string>
+    <string name="detail_info_pages">页数</string>
+    <string name="detail_info_series">丛书</string>
+    <string name="detail_info_edition">版次</string>
+    <string name="detail_info_publisher">出版社</string>
+    <string name="detail_info_year">年份</string>
+    <string name="detail_info_language">语言</string>
+    <string name="detail_info_isbn10">ISBN-10</string>
+    <string name="detail_info_isbn13">ISBN-13</string>
+    <string name="detail_info_categories">分类</string>
+
     <string name="settings_appearance">外观</string>
     <string name="settings_theme">主题</string>
     <string name="settings_theme_system">跟随系统</string>
@@ -46,7 +63,7 @@
     <string name="settings_blocked_keyword_remove">删除这个关键词</string>
     <string name="settings_about">关于</string>
     <string name="settings_version">版本 %1$s</string>
-    <string name="settings_stage">当前阶段：2（搜索）</string>
+    <string name="settings_stage">当前阶段：3（详情与下载）</string>
     <string name="settings_network">网络</string>
     <string name="settings_diagnostics">网络诊断</string>
     <string name="settings_diagnostics_summary">检查 DNS 解析、线路连通性与搜索接口</string>
