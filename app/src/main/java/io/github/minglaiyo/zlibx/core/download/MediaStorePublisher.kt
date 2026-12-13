@@ -50,7 +50,7 @@ class MediaStorePublisher @Inject constructor(
             resolver.update(uri, values, null, null)
             uri.toString()
         } catch (e: Exception) {
-            runCatching { resolver.delete(uri) }
+            runCatching { resolver.delete(uri, null, null) }
             throw e
         }
     }

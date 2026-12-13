@@ -20,8 +20,9 @@ import java.util.concurrent.TimeUnit
  * - **200** = 服务器不支持/不理 Range：截断从头写。
  * - **206**：`Content-Range` 的起点必须等于本地偏移，否则本地文件与
  *   远端已不是同一个版本——截断从头写。
- * - **416**：本地比远端长或文件已完成；用 `Content-Range: bytes */N`
- *   里的总长对账，对上了算完成，对不上清掉重来。
+ * - **416**：本地比远端长或文件已完成；用 `Content-Range` 头里的
+ *   总长（`bytes start-end/TOTAL` 的 TOTAL）对账，对上了算完成，
+ *   对不上清掉重来。
  * - HTML 开头（墙/错误页谎报 200）不落盘，抛 [HtmlBodyException]。
  */
 class ResumableDownloader(private val client: OkHttpClient) {
