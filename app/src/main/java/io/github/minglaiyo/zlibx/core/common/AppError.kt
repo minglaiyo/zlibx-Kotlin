@@ -22,6 +22,11 @@ sealed interface AppError {
         val kind: NetworkKind,
         val httpCode: Int? = null,
         val cause: Throwable? = null,
+        /**
+         * 服务端给出的原因（下载额度用尽、需要登录等）。可空：大多数
+         * 错误只有传输层语义；UI 优先显示它，缺省再按 kind 出通用文案。
+         */
+        val message: String? = null,
     ) : AppError {
         override val retryable: Boolean get() = kind.retryable
     }

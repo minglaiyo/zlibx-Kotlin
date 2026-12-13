@@ -1,5 +1,11 @@
 package io.github.minglaiyo.zlibx.feature.detail
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -31,9 +38,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.minglaiyo.zlibx.R
@@ -42,8 +51,20 @@ import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailStatus
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
+import io.github.minglaiyo.zlibx.feature.download.data.DownloadEntity
 import io.github.minglaiyo.zlibx.feature.search.data.EapiBookJson
 import java.util.Locale
+
+/** 用系统查看器打开已发布的文件（MediaStore 的 content:// 有读授权）。 */
+private fun openContent(context: android.content.Context, uri: Uri) {
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, context.contentResolver.getType(uri))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
+    }
+}
 
 /**
  * 书籍详情页（阶段 3 第一块）。对照 Flutter 版 detail 页的信息层级：
@@ -60,6 +81,13 @@ fun DetailScreen(
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // POST_NOTIFICATIONS 是 33+ 的运行时权限：下载进度通知需要它，
+    // 拒绝也不影响下载本身（只是没有通知条）。
+    val notifPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -83,7 +111,18 @@ fun DetailScreen(
                     contentAlignment = Alignment.Center,
                 ) { CircularProgressIndicator() }
 
-                is DetailStatus.Success -> DetailBody(s.book)
+                is DetailStatus.Success -> DetailBody(
+                    book = s.book,
+                    downloadState = downloadState,
+                    onDownload = {
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        viewModel.startDownload()
+                    },
+                    onRemove = viewModel::removeDownload,
+                    onOpenFile = { uri -> openContent(context, uri) },
+                )
                 is DetailStatus.Failure -> ErrorBody(
                     error = s.error,
                     onRetry = viewModel::load,
@@ -94,7 +133,13 @@ fun DetailScreen(
 }
 
 @Composable
-private fun DetailBody(book: BookDetail) {
+private fun DetailBody(
+    book: BookDetail,
+    downloadState: DownloadEntity?,
+    onDownload: () -> Unit,
+    onRemove: () -> Unit,
+    onOpenFile: (android.net.Uri) -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -145,19 +190,74 @@ private fun DetailBody(book: BookDetail) {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = {},
-                enabled = false,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(stringResource(R.string.detail_download_coming))
-            }
-            OutlinedButton(
-                onClick = {},
-                enabled = book.readOnlineUrl != null,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(stringResource(R.string.detail_read_online))
+            when {
+                downloadState?.state == DownloadEntity.STATE_COMPLETED -> {
+                    Button(
+                        onClick = {
+                            downloadState.contentUri?.let {
+                                onOpenFile(android.net.Uri.parse(it))
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.detail_open_file)) }
+                    OutlinedButton(onClick = onDownload, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.detail_download_again))
+                    }
+                }
+                downloadState?.state == DownloadEntity.STATE_RUNNING ||
+                    downloadState?.state == DownloadEntity.STATE_QUEUED -> {
+                    Column(Modifier.weight(1f)) {
+                        val total = downloadState.totalBytes
+                        val received = downloadState.receivedBytes
+                        val percent = if (total > 0) (received * 100 / total).toInt() else null
+                        Text(
+                            text = if (percent != null) {
+                                stringResource(R.string.download_progress_percent, percent)
+                            } else {
+                                stringResource(R.string.download_progress_running)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        LinearProgressIndicator(
+                            progress = { percent?.div(100f) ?: 0f },
+                            modifier = Modifier.fillMaxWidth().height(6.dp),
+                        )
+                    }
+                }
+                downloadState?.state == DownloadEntity.STATE_FAILED -> {
+                    Button(onClick = onDownload, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.download_retry))
+                    }
+                    Column(Modifier.weight(2f)) {
+                        Text(
+                            text = stringResource(R.string.download_notification_failed),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        downloadState.error?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    Button(onClick = onDownload, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.detail_download))
+                    }
+                    OutlinedButton(
+                        onClick = {},
+                        enabled = book.readOnlineUrl != null,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.detail_read_online))
+                    }
+                }
             }
         }
 
