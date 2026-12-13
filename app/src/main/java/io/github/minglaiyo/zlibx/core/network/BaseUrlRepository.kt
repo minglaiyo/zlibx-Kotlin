@@ -44,10 +44,17 @@ object BaseUrls {
      * （41 个，顺序一致）。只放裸 host，不带 scheme/path。
      */
     val ZLIBRARY_MIRRORS: List<String> = listOf(
-        // open-slum.org/zlibrary.html 当前在线（SLUM 实测）
+        // eAPI 服务端 advertise 的当前有效域名（/eapi/info/domains 实测，
+        // contentAvailable=true）：服务自己推荐用这些访问。
         "z-library.sk",
-        "z-lib.sk",
         "1lib.sk",
+        "article.sk",
+        "articles.sk",
+        // 服务端 advertise 的 Cloudflare Workers 代理线路——直连域名被
+        // DNS 污染/SNI 阻断的网络下的替代路径。
+        "proxy.zlibraryproxies.workers.dev",
+        // open-slum.org/zlibrary.html 当前在线（SLUM 实测）
+        "z-lib.sk",
         "z-lib.gl",
         "go-to-library.sk",
         "library-access.sk",

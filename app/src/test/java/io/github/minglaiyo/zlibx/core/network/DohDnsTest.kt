@@ -10,12 +10,18 @@ import java.net.InetAddress
 import java.net.UnknownHostException
 
 /**
- * DohDns 的源链行为：失败/空结果换下一源、全失败抛 UnknownHostException、
- * 默认链三级。不触碰真实网络（DoH 源用 fake 替身）。
+ * DohDns 的多源行为：并发查询全部源、污染假 IP 剔除、共识 IP 优先、
+ * 全失败抛 UnknownHostException、默认链五级。不触碰真实网络
+ * （DoH 源用 fake 替身）。
  */
 class DohDnsTest {
 
     private val loopback: List<InetAddress> = listOf(InetAddress.getByName("127.0.0.1"))
+
+    private fun dnsOf(vararg addresses: InetAddress): Dns =
+        object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> = addresses.toList()
+        }
 
     private fun failingDns(name: String, counter: MutableList<String>): Dns =
         object : Dns {
@@ -25,8 +31,10 @@ class DohDnsTest {
             }
         }
 
+    private fun ip(v4: String): InetAddress = InetAddress.getByName(v4)
+
     @Test
-    fun `falls through failing sources to the working one`() {
+    fun `uses the clean answer when earlier sources fail`() {
         val calls = mutableListOf<String>()
         val dns = DohDns(
             listOf(
@@ -42,23 +50,46 @@ class DohDnsTest {
         )
         val result = dns.lookup("example.invalid")
         assertEquals(loopback, result)
-        // 两个 DoH 源都失败后落到系统 DNS。
-        assertEquals(listOf("doh1", "doh2", "system"), calls)
+        // 并发查询：三个源都会被调用（顺序不定），但都调到了。
+        assertEquals(setOf("doh1", "doh2", "system"), calls.toSet())
     }
 
     @Test
-    fun `skips sources that return an empty answer`() {
+    fun `filters known poison addresses out of answers`() {
+        // 阿里对 z-library.sk 的实测假 IP 31.13.68.169（Facebook 段）。
+        val dns = DohDns(
+            listOf(dnsOf(ip("31.13.68.169")), dnsOf(ip("216.146.31.1"))),
+        )
+        try {
+            dns.lookup("z-library.sk")
+            fail("expected UnknownHostException: both answers are poison")
+        } catch (expected: UnknownHostException) {
+            // 全部结果是污染段 → 无可用地址。
+        }
+    }
+
+    @Test
+    fun `keeps clean answers mixed with poison ones`() {
+        val dns = DohDns(
+            listOf(dnsOf(ip("31.13.68.169"), ip("104.21.16.166"))),
+        )
+        val result = dns.lookup("bookroom.lifestyle")
+        assertEquals(listOf(ip("104.21.16.166")), result)
+    }
+
+    @Test
+    fun `prefers consensus answers across sources`() {
+        // 真地址两个源一致；污染/边缘地址只有一个源给出。
         val dns = DohDns(
             listOf(
-                object : Dns {
-                    override fun lookup(hostname: String): List<InetAddress> = emptyList()
-                },
-                object : Dns {
-                    override fun lookup(hostname: String): List<InetAddress> = loopback
-                },
+                dnsOf(ip("31.13.68.169"), ip("104.21.16.166")),
+                dnsOf(ip("104.21.16.166")),
+                dnsOf(ip("172.67.214.220")),
             ),
         )
-        assertEquals(loopback, dns.lookup("example.invalid"))
+        val result = dns.lookup("bookroom.lifestyle")
+        // 有共识时只返回共识地址：假 IP 随机注入，多源一致几乎必然为真。
+        assertEquals(listOf(ip("104.21.16.166")), result)
     }
 
     @Test
@@ -71,7 +102,7 @@ class DohDnsTest {
             dns.lookup("example.invalid")
             fail("expected UnknownHostException")
         } catch (expected: UnknownHostException) {
-            assertEquals(listOf("doh1", "doh2"), calls)
+            assertEquals(setOf("doh1", "doh2"), calls.toSet())
         }
     }
 
@@ -85,5 +116,19 @@ class DohDnsTest {
         assertTrue(dns.sources[2] is DnsOverHttps)
         assertTrue(dns.sources[3] is DnsOverHttps)
         assertTrue(dns.sources[4] === Dns.SYSTEM)
+    }
+
+    @Test
+    fun `poison ranges are classified correctly`() {
+        assertTrue(DohDns.isPoisonAddress(ip("31.13.68.169")))
+        assertTrue(DohDns.isPoisonAddress(ip("104.244.46.185")))
+        assertTrue(DohDns.isPoisonAddress(ip("128.242.240.212")))
+        assertTrue(DohDns.isPoisonAddress(ip("216.146.31.1")))
+        assertTrue(DohDns.isPoisonAddress(ip("45.148.10.8")))
+        assertTrue(DohDns.isPoisonAddress(ip("23.225.141.210")))
+        // 真实 CF CDN 与常规公网地址不在污染段。
+        assertTrue(!DohDns.isPoisonAddress(ip("104.21.16.166")))
+        assertTrue(!DohDns.isPoisonAddress(ip("172.67.214.220")))
+        assertTrue(!DohDns.isPoisonAddress(ip("1.1.1.1")))
     }
 }
