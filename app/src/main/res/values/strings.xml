@@ -30,7 +30,9 @@
     <string name="library_placeholder_body">收藏、书单、下载记录从阶段 4 开始按账号隔离落库。</string>
 
     <string name="detail_title">书籍详情</string>
-    <string name="detail_download_coming">下载（引擎开发中）</string>
+    <string name="detail_download">下载</string>
+    <string name="detail_open_file">打开</string>
+    <string name="detail_download_again">重新下载</string>
     <string name="detail_read_online">在线阅读</string>
     <string name="detail_section_description">简介</string>
     <string name="detail_section_info">出版信息</string>
@@ -45,6 +47,18 @@
     <string name="detail_info_isbn10">ISBN-10</string>
     <string name="detail_info_isbn13">ISBN-13</string>
     <string name="detail_info_categories">分类</string>
+
+    <string name="download_channel_name">下载</string>
+    <string name="download_notification_title">正在下载</string>
+    <string name="download_notification_done">下载完成</string>
+    <string name="download_notification_failed">下载失败</string>
+    <string name="download_progress_percent">下载中 %1$d%%</string>
+    <string name="download_progress_running">下载中…</string>
+    <string name="download_retry">重试下载</string>
+    <string name="download_state_queued">排队中</string>
+    <string name="download_state_completed">已下载</string>
+    <string name="download_state_failed">失败</string>
+    <string name="library_title">书架</string>
 
     <string name="settings_appearance">外观</string>
     <string name="settings_theme">主题</string>
