@@ -3,6 +3,8 @@
 
     <!-- 阶段 1：网络地基。后续阶段按需再加（如局域网的 ACCESS_LOCAL_NETWORK）。 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 诊断页读取活动网络/私人 DNS/后台限制；普通权限，安装即授予。 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:name=".ZlibxApplication"

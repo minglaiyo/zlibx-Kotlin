@@ -123,14 +123,15 @@ class NetworkClient @Inject constructor(
         url: String,
         headers: Map<String, String> = emptyMap(),
         followRedirects: Boolean = false,
+        timeoutMillis: Long = PROBE_TIMEOUT_MILLIS,
     ): ProbeResponse? {
         val probeClient = okHttpClient.newBuilder()
             .followRedirects(followRedirects)
             .followSslRedirects(followRedirects)
             .cookieJar(okhttp3.CookieJar.NO_COOKIES)
-            .connectTimeout(PROBE_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
-            .readTimeout(PROBE_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
-            .writeTimeout(PROBE_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .connectTimeout(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .writeTimeout(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
             .build()
         val request = Request.Builder().url(url).applyHeaders(headers).get().build()
         return try {
