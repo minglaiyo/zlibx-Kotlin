@@ -20,9 +20,14 @@ import androidx.navigation.navArgument
 import io.github.minglaiyo.zlibx.feature.detail.DetailScreen
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
 import io.github.minglaiyo.zlibx.feature.diagnostics.DiagnosticsScreen
+import io.github.minglaiyo.zlibx.feature.favorites.FavoritesScreen
+import io.github.minglaiyo.zlibx.feature.history.ViewHistoryScreen
 import io.github.minglaiyo.zlibx.feature.library.LibraryScreen
 import io.github.minglaiyo.zlibx.feature.search.SearchScreen
 import io.github.minglaiyo.zlibx.feature.settings.SettingsScreen
+import io.github.minglaiyo.zlibx.feature.similar.ui.SimilarViewModel
+import io.github.minglaiyo.zlibx.feature.similar.SimilarScreen
+import android.net.Uri
 
 @Composable
 fun ZlibxApp() {
@@ -68,11 +73,42 @@ fun ZlibxApp() {
                 )
             }
             composable(TopLevelDestination.LIBRARY.route) { LibraryScreen() }
+            composable(TopLevelDestination.FAVORITES.route) {
+                FavoritesScreen(
+                    onOpenHistory = { navController.navigate(HISTORY_ROUTE) },
+                    onBookClick = { bookId, hash ->
+                        navController.navigate("$DETAIL_ROUTE/$bookId/$hash")
+                    },
+                )
+            }
             composable(TopLevelDestination.SETTINGS.route) {
                 SettingsScreen(onOpenDiagnostics = { navController.navigate(DIAGNOSTICS_ROUTE) })
             }
             composable(DIAGNOSTICS_ROUTE) {
                 DiagnosticsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(HISTORY_ROUTE) {
+                ViewHistoryScreen(
+                    onBack = { navController.popBackStack() },
+                    onBookClick = { bookId, hash ->
+                        navController.navigate("$DETAIL_ROUTE/$bookId/$hash")
+                    },
+                )
+            }
+            composable(
+                route = "$SIMILAR_ROUTE/{${SimilarViewModel.ARG_ID}}/{${SimilarViewModel.ARG_HASH}}/{${SimilarViewModel.ARG_TITLE}}",
+                arguments = listOf(
+                    navArgument(SimilarViewModel.ARG_ID) { type = NavType.StringType },
+                    navArgument(SimilarViewModel.ARG_HASH) { type = NavType.StringType },
+                    navArgument(SimilarViewModel.ARG_TITLE) { type = NavType.StringType },
+                ),
+            ) {
+                SimilarScreen(
+                    onBack = { navController.popBackStack() },
+                    onBookClick = { bookId, hash ->
+                        navController.navigate("$DETAIL_ROUTE/$bookId/$hash")
+                    },
+                )
             }
             composable(
                 route = "$DETAIL_ROUTE/{${DetailViewModel.ARG_ID}}/{${DetailViewModel.ARG_HASH}}",
@@ -81,7 +117,14 @@ fun ZlibxApp() {
                     navArgument(DetailViewModel.ARG_HASH) { type = NavType.StringType },
                 ),
             ) {
-                DetailScreen(onBack = { navController.popBackStack() })
+                DetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenSimilar = { bookId, hash, title ->
+                        navController.navigate(
+                            "$SIMILAR_ROUTE/$bookId/$hash/${Uri.encode(title)}",
+                        )
+                    },
+                )
             }
         }
     }
@@ -92,3 +135,9 @@ const val DIAGNOSTICS_ROUTE: String = "diagnostics"
 
 /** 书籍详情页路由前缀：book/{id}/{hash}。 */
 const val DETAIL_ROUTE: String = "book"
+
+/** 浏览历史页路由。 */
+const val HISTORY_ROUTE: String = "history"
+
+/** 相似书籍页路由前缀：similar/{id}/{hash}/{title}。 */
+const val SIMILAR_ROUTE: String = "similar"

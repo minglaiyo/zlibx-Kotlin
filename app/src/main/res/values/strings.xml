@@ -58,6 +58,30 @@
     <string name="detail_info_isbn10">ISBN-10</string>
     <string name="detail_info_isbn13">ISBN-13</string>
     <string name="detail_info_categories">分类</string>
+    <string name="detail_expand">展开</string>
+    <string name="detail_collapse">收起</string>
+    <string name="detail_similar">相似书籍</string>
+    <string name="detail_open">进入</string>
+    <string name="detail_favorite_added">已加入收藏</string>
+    <string name="detail_favorite_removed">已取消收藏</string>
+    <string name="detail_favorite_need_login">登录后才能收藏</string>
+    <string name="detail_favorite_failed">收藏操作失败，请重试</string>
+
+    <string name="nav_favorites">收藏</string>
+    <string name="favorites_title">我的图书馆</string>
+    <string name="favorites_empty">收藏夹还是空的</string>
+    <string name="favorites_not_logged_in">登录后即可看到你的收藏书架</string>
+    <string name="favorites_error">收藏列表加载失败</string>
+
+    <string name="history_title">浏览历史</string>
+    <string name="history_empty">还没有浏览记录</string>
+    <string name="history_clear">清空浏览历史</string>
+    <string name="history_clear_confirm">确定清空全部浏览历史吗？此操作不可撤销。</string>
+    <string name="history_cancel">取消</string>
+
+    <string name="similar_title">相似书籍</string>
+    <string name="similar_empty">没有找到相似书籍</string>
+    <string name="similar_error">相似书籍加载失败</string>
 
     <string name="download_channel_name">下载</string>
     <string name="download_notification_title">正在下载</string>

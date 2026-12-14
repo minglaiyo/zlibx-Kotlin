@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.minglaiyo.zlibx.R
+import io.github.minglaiyo.zlibx.core.auth.SessionManager
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.feature.detail.data.EapiDetailSource
@@ -11,10 +13,18 @@ import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadDao
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadEntity
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadRepository
+import io.github.minglaiyo.zlibx.feature.favorites.data.FavoritesLocalStore
+import io.github.minglaiyo.zlibx.feature.favorites.data.FavoritesRepository
+import io.github.minglaiyo.zlibx.feature.history.data.ViewHistoryStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -32,13 +42,20 @@ sealed interface DetailStatus {
  *
  * 下载：按 bookId 观察任务状态（进度/完成/失败）；入队走
  * DownloadRepository（前台服务承载）。
+ * 收藏：心形状态读本地镜像（按账号隔离），切换乐观更新后打服务端。
+ * 浏览历史：加载成功置顶记录一条（本地，≤200，失败静默）。
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class DetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val detailSource: EapiDetailSource,
     private val downloadRepository: DownloadRepository,
     downloadDao: DownloadDao,
+    private val favoritesRepository: FavoritesRepository,
+    private val favoritesLocalStore: FavoritesLocalStore,
+    private val viewHistoryStore: ViewHistoryStore,
+    private val sessionManager: SessionManager,
 ) : ViewModel() {
 
     val bookId: String = savedStateHandle.get<String>(ARG_ID).orEmpty()
@@ -47,11 +64,35 @@ class DetailViewModel @Inject constructor(
     private val _status = MutableStateFlow<DetailStatus>(DetailStatus.Loading)
     val status: StateFlow<DetailStatus> = _status.asStateFlow()
 
+    private val _favoriteMessage = MutableStateFlow<Int?>(null)
+    val favoriteMessage: StateFlow<Int?> = _favoriteMessage.asStateFlow()
+
+    /** UI 消费完 snackbar 后调用，允许同一条消息再次触发。 */
+    fun consumeFavoriteMessage() {
+        _favoriteMessage.value = null
+    }
+
     val downloadState: StateFlow<DownloadEntity?> = downloadDao.observeByBookId(bookId)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = null,
+        )
+
+    /** 本书是否已收藏（本地镜像，按当前账号；未登录恒 false）。 */
+    val isFavorited: StateFlow<Boolean> = sessionManager.sessionFlow
+        .flatMapLatest { session ->
+            if (session == null) {
+                flowOf(emptySet<String>())
+            } else {
+                favoritesLocalStore.idsFor(session.userId)
+            }
+        }
+        .map { ids -> bookId.isNotEmpty() && bookId in ids }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false,
         )
 
     init {
@@ -66,8 +107,47 @@ class DetailViewModel @Inject constructor(
         _status.value = DetailStatus.Loading
         viewModelScope.launch {
             when (val result = detailSource.fetch(bookId, hash)) {
-                is AppResult.Success -> _status.value = DetailStatus.Success(result.value)
+                is AppResult.Success -> {
+                    _status.value = DetailStatus.Success(result.value)
+                    // 浏览历史：每次打开详情置顶一条；失败静默（原版行为）。
+                    viewHistoryStore.add(result.value)
+                }
                 is AppResult.Failure -> _status.value = DetailStatus.Failure(result.error)
+            }
+        }
+    }
+
+    /**
+     * 心形切换：乐观更新本地镜像 → 打服务端；失败回滚并出提示。
+     * 未登录不乐观更新，直接提示需要登录（原版会话拒绝同语义）。
+     */
+    fun toggleFavorite() {
+        val session = sessionManager.current()
+        if (session == null) {
+            _favoriteMessage.value = R.string.detail_favorite_need_login
+            return
+        }
+        val userId = session.userId
+        val target = !isFavorited.value
+        viewModelScope.launch {
+            if (target) {
+                favoritesLocalStore.add(userId, bookId)
+                val result = favoritesRepository.save(bookId)
+                if (result is AppResult.Failure) {
+                    favoritesLocalStore.remove(userId, bookId)
+                    _favoriteMessage.value = R.string.detail_favorite_failed
+                } else {
+                    _favoriteMessage.value = R.string.detail_favorite_added
+                }
+            } else {
+                favoritesLocalStore.remove(userId, bookId)
+                val result = favoritesRepository.unsave(bookId)
+                if (result is AppResult.Failure) {
+                    favoritesLocalStore.add(userId, bookId)
+                    _favoriteMessage.value = R.string.detail_favorite_failed
+                } else {
+                    _favoriteMessage.value = R.string.detail_favorite_removed
+                }
             }
         }
     }
