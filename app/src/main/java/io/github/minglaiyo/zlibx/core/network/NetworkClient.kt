@@ -133,7 +133,10 @@ class NetworkClient @Inject constructor(
             .readTimeout(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
             .writeTimeout(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
             .build()
-        val request = Request.Builder().url(url).applyHeaders(headers).get().build()
+        val request = Request.Builder().url(url).applyHeaders(headers)
+            // 探测不发凭据：让会话 Cookie 拦截器跳过本请求。
+            .header(io.github.minglaiyo.zlibx.core.auth.SessionCookieInterceptor.HEADER_NO_SESSION, "1")
+            .get().build()
         return try {
             withContext(Dispatchers.IO) {
                 probeClient.newCall(request).execute().use { response ->

@@ -47,6 +47,8 @@ object SearchModule {
     ): OkHttpClient = OkHttpClientFactory.create(
         cookieJar = CookieJar.NO_COOKIES,
         headerInterceptor = headerInterceptor,
+        // 外部源（Anna/LibGen）不注入会话 Cookie：会话只属于主镜像域。
+        sessionCookieInterceptor = Interceptor { chain -> chain.proceed(chain.request()) },
         retryInterceptor = Interceptor { chain -> chain.proceed(chain.request()) },
         loggingInterceptor = loggingInterceptor,
         diamWallInterceptor = diamWallInterceptor,

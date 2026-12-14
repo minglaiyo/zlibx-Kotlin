@@ -69,12 +69,19 @@ class DownloadLinkResolver @Inject constructor(
                     code == 206 || code == 416 -> AppResult.Success(
                         Resolution.EndpointIsFile(baseUrl + path),
                     )
-                    code !in 200..299 -> AppResult.Failure(
-                        AppError.Network(
-                            kind = if (code in 500..599) NetworkKind.SERVER else NetworkKind.CLIENT,
-                            httpCode = code,
-                        ),
-                    )
+                    code !in 200..299 -> {
+                        // 服务端拒绝（403 Please login、额度用尽等）的
+                        // 具体原因在 JSON body 里，必须读出来透给 UI，
+                        // 否则只剩裸状态码。
+                        val serverMessage = readErrorBody(response)
+                        AppResult.Failure(
+                            AppError.Network(
+                                kind = if (code in 500..599) NetworkKind.SERVER else NetworkKind.CLIENT,
+                                httpCode = code,
+                                message = friendlyRefusal(code, serverMessage),
+                            ),
+                        )
+                    }
                     contentType.contains("json") -> {
                         val body = response.body?.string().orEmpty()
                         parseEnvelope(body, baseUrl)
@@ -105,6 +112,43 @@ class DownloadLinkResolver @Inject constructor(
         } catch (e: IOException) {
             AppResult.Failure(AppError.Network(NetworkKind.IO, cause = e))
         }
+    }
+
+    /**
+     * 非 2xx 应答的错误正文：最多 16KB（错误 JSON 是短对象），JSON 对象
+     * 则取 `error` / `message` 字段；其余（HTML 墙页等）返回 null。
+     */
+    private fun readErrorBody(response: okhttp3.Response): String? {
+        val body = response.body ?: return null
+        return try {
+            val stream = body.byteStream()
+            val buffer = ByteArray(MAX_ERROR_BODY_BYTES)
+            var read = 0
+            while (read < MAX_ERROR_BODY_BYTES) {
+                val n = stream.read(buffer, read, MAX_ERROR_BODY_BYTES - read)
+                if (n < 0) break
+                read += n
+            }
+            val text = String(buffer, 0, read, Charsets.UTF_8).trim()
+            if (!text.startsWith("{")) return null
+            val json = JSONObject(text)
+            sequenceOf("error", "message")
+                .map { json.optString(it, "").takeUnless { v -> v.isEmpty() || v == "null" } }
+                .filterNotNull()
+                .firstOrNull()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** 服务端拒绝原因 → 用户可读文案。 */
+    private fun friendlyRefusal(code: Int, serverMessage: String?): String? {
+        val raw = serverMessage?.trim().orEmpty()
+        if (raw.contains("please login", ignoreCase = true)) {
+            return "需要登录后才能下载：请在「设置」页登录 Z-Library 账号"
+        }
+        if (raw.isNotEmpty()) return raw
+        return null
     }
 
     private fun readPrefix(response: okhttp3.Response): String {
@@ -191,6 +235,7 @@ class DownloadLinkResolver @Inject constructor(
 
     companion object {
         private const val MAX_ENVELOPE_BYTES: Int = 64 * 1024
+        private const val MAX_ERROR_BODY_BYTES: Int = 16 * 1024
 
         private val ENVELOPE_FIELDS = listOf("success", "file", "url", "link", "download")
 

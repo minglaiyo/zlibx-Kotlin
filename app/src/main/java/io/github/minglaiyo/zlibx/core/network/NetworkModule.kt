@@ -35,6 +35,7 @@ object NetworkModule {
     fun provideOkHttpClient(
         cookieJar: CookieJar,
         headerInterceptor: HeaderInterceptor,
+        sessionCookieInterceptor: io.github.minglaiyo.zlibx.core.auth.SessionCookieInterceptor,
         retryInterceptor: RetryInterceptor,
         loggingInterceptor: LoggingInterceptor,
         diamWallInterceptor: DiamWallInterceptor,
@@ -42,6 +43,7 @@ object NetworkModule {
     ): OkHttpClient = OkHttpClientFactory.create(
         cookieJar = cookieJar,
         headerInterceptor = headerInterceptor,
+        sessionCookieInterceptor = sessionCookieInterceptor,
         retryInterceptor = retryInterceptor,
         loggingInterceptor = loggingInterceptor,
         diamWallInterceptor = diamWallInterceptor,

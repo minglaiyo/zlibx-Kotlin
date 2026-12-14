@@ -92,6 +92,7 @@ class AnnasSearchSourceTest {
         OkHttpClientFactory.create(
             cookieJar = CookieJar.NO_COOKIES,
             headerInterceptor = HeaderInterceptor(),
+            sessionCookieInterceptor = Interceptor { chain -> chain.proceed(chain.request()) },
             retryInterceptor = Interceptor { chain -> chain.proceed(chain.request()) },
             loggingInterceptor = LoggingInterceptor(NoopSink()),
             diamWallInterceptor = DiamWallInterceptor(),

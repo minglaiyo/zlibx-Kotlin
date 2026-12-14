@@ -97,7 +97,8 @@ class DownloadService : Service() {
             val lastUpdate = longArrayOf(0L)
             downloader.download(
                 url = url,
-                // 匿名下载（详情/文件端点是公开路由）；登录会话是阶段 4。
+                // 会话 Cookie 由下载客户端的 SessionCookieInterceptor 按域
+                // 注入（登录后同域自动带上；跨域 CDN 不带）。
                 headers = emptyMap(),
                 dest = stage,
                 meta = meta,
