@@ -76,6 +76,51 @@ class AuthRepository @Inject constructor(
         sessionManager.update(null)
     }
 
+    /**
+     * 会话复验（对齐 Flutter 版 loginWithToken 的 reverify 流程）：用
+     * 存储凭据对 `/eapi/user/profile` 复核。
+     *
+     * - 复验成功 → 刷新资料与剩余额度（额度以服务端响应为准）；
+     * - 服务端明确拒绝（401/403 或拒绝性错误文本）→ 凭据已失效，
+     *   清空会话（登录态回到未登录）；
+     * - 传输失败（断网/超时/墙页）→ 保留会话原样，等下次复验。
+     */
+    suspend fun revalidate(): Revalidation {
+        val session = sessionManager.current() ?: return Revalidation.NoSession
+        return when (val profile = fetchProfile(baseUrlRepository.baseUrl.first(), session.userId, session.userKey)) {
+            is AppResult.Success -> {
+                sessionManager.update(profile.value)
+                Revalidation.Refreshed(profile.value)
+            }
+            is AppResult.Failure -> {
+                val err = profile.error
+                val rejected = err is AppError.Auth ||
+                    (err is AppError.Network && (err.httpCode == 401 || err.httpCode == 403))
+                if (rejected) {
+                    sessionManager.update(null)
+                    Revalidation.Expired
+                } else {
+                    Revalidation.Failed(err)
+                }
+            }
+        }
+    }
+
+    /** 会话复验结果。 */
+    sealed interface Revalidation {
+        /** 未登录，无事可做。 */
+        data object NoSession : Revalidation
+
+        /** 凭据有效，资料/额度已刷新。 */
+        data class Refreshed(val snapshot: SessionSnapshot) : Revalidation
+
+        /** 服务端明确拒绝，会话已清空，需要用户重新登录。 */
+        data object Expired : Revalidation
+
+        /** 网络/墙问题，会话保留原样。 */
+        data class Failed(val error: AppError) : Revalidation
+    }
+
     private suspend fun attempt(
         base: String,
         path: String,

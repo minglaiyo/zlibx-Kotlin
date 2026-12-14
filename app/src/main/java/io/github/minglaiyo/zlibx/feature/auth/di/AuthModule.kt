@@ -4,7 +4,7 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import io.github.minglaiyo.zlibx.core.auth.DataStoreSessionStore
+import io.github.minglaiyo.zlibx.core.auth.EncryptedSessionStore
 import io.github.minglaiyo.zlibx.core.auth.SessionStore
 import javax.inject.Singleton
 
@@ -12,7 +12,8 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 abstract class AuthBindingModule {
 
+    /** 加密持久化（阶段 4 出口标准：凭据不明文落盘）。 */
     @Binds
     @Singleton
-    abstract fun bindSessionStore(impl: DataStoreSessionStore): SessionStore
+    abstract fun bindSessionStore(impl: EncryptedSessionStore): SessionStore
 }
