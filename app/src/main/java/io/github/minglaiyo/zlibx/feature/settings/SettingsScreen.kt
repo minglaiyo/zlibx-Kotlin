@@ -56,14 +56,20 @@ fun SettingsScreen(
 ) {
     val settings by viewModel.uiState.collectAsStateWithLifecycle()
     val blockedKeywords by viewModel.blockedKeywords.collectAsStateWithLifecycle()
+    val session by viewModel.session.collectAsStateWithLifecycle()
+    val authUi by viewModel.authUi.collectAsStateWithLifecycle()
     SettingsContent(
         settings = settings,
         blockedKeywords = blockedKeywords,
+        session = session,
+        authUi = authUi,
         onThemeModeChange = viewModel::setThemeMode,
         onDynamicColorChange = viewModel::setDynamicColor,
         onWifiOnlyChange = viewModel::setWifiOnlyDownloads,
         onAddBlockedKeyword = viewModel::addBlockedKeyword,
         onRemoveBlockedKeyword = viewModel::removeBlockedKeyword,
+        onLogin = viewModel::login,
+        onLogout = viewModel::logout,
         onOpenDiagnostics = onOpenDiagnostics,
         modifier = modifier,
     )
@@ -74,11 +80,15 @@ fun SettingsScreen(
 fun SettingsContent(
     settings: AppSettings,
     blockedKeywords: List<String>,
+    session: io.github.minglaiyo.zlibx.core.auth.SessionSnapshot?,
+    authUi: io.github.minglaiyo.zlibx.feature.settings.AuthUiState,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onAddBlockedKeyword: (String) -> Unit,
     onRemoveBlockedKeyword: (String) -> Unit,
+    onLogin: (String, String) -> Unit,
+    onLogout: () -> Unit,
     onOpenDiagnostics: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -91,6 +101,14 @@ fun SettingsContent(
         Text(
             text = stringResource(R.string.nav_settings),
             style = MaterialTheme.typography.headlineMedium,
+        )
+        Spacer(Modifier.height(24.dp))
+
+        AccountSection(
+            session = session,
+            authUi = authUi,
+            onLogin = onLogin,
+            onLogout = onLogout,
         )
         Spacer(Modifier.height(24.dp))
 
@@ -240,6 +258,100 @@ fun SettingsContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
         )
+    }
+}
+
+/** 账号区块：未登录显示登录表单；已登录显示账号信息与退出。 */
+@Composable
+private fun AccountSection(
+    session: io.github.minglaiyo.zlibx.core.auth.SessionSnapshot?,
+    authUi: io.github.minglaiyo.zlibx.feature.settings.AuthUiState,
+    onLogin: (String, String) -> Unit,
+    onLogout: () -> Unit,
+) {
+    SectionTitle(stringResource(R.string.settings_account))
+    Card(modifier = Modifier.fillMaxWidth()) {
+        if (session != null) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    text = session.name.ifEmpty { session.email },
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (session.email.isNotEmpty() && session.name.isNotEmpty()) {
+                    Text(
+                        text = session.email,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                session.downloadsLeft?.let {
+                    Text(
+                        text = stringResource(R.string.settings_account_downloads_left, it),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onLogout) {
+                    Text(stringResource(R.string.settings_account_logout))
+                }
+            }
+        } else {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_account_login_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                var email by remember { mutableStateOf("") }
+                var password by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.settings_account_email)) },
+                    singleLine = true,
+                    enabled = !authUi.loggingIn,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.settings_account_password)) },
+                    singleLine = true,
+                    enabled = !authUi.loggingIn,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = { if (email.isNotBlank() && password.isNotBlank()) onLogin(email, password) },
+                    ),
+                )
+                authUi.error?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = { onLogin(email, password) },
+                    enabled = !authUi.loggingIn && email.isNotBlank() && password.isNotBlank(),
+                ) {
+                    Text(
+                        stringResource(
+                            if (authUi.loggingIn) R.string.settings_account_logging_in
+                            else R.string.settings_account_login,
+                        ),
+                    )
+                }
+            }
+        }
     }
 }
 

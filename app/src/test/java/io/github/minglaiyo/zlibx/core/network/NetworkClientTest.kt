@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import okhttp3.Cookie
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -76,6 +77,7 @@ class NetworkClientTest {
         val okHttpClient: OkHttpClient = OkHttpClientFactory.create(
             cookieJar = cookieJar,
             headerInterceptor = HeaderInterceptor(),
+            sessionCookieInterceptor = Interceptor { chain -> chain.proceed(chain.request()) },
             retryInterceptor = RetryInterceptor(sleeper, jitterFraction = 0.0),
             loggingInterceptor = LoggingInterceptor(sink),
             diamWallInterceptor = DiamWallInterceptor(),

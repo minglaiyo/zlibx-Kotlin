@@ -170,4 +170,45 @@ class DownloadLinkResolverTest {
         assertTrue(resolver.protocolEnvelope("""{"success":1}""") != null)
         assertEquals(null, resolver.protocolEnvelope("""{"other":1}"""))
     }
+
+    @Test
+    fun `403 with json body carries the server refusal`() {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"success":0,"error":"Please login"}"""),
+        )
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
+        val error = (result as AppResult.Failure).error as AppError.Network
+        assertEquals(403, error.httpCode)
+        assertTrue(error.message!!.contains("登录"))
+    }
+
+    @Test
+    fun `403 with unknown server error keeps the server message`() {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"success":0,"error":"Daily download limit reached"}"""),
+        )
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
+        val error = (result as AppResult.Failure).error as AppError.Network
+        assertEquals("Daily download limit reached", error.message)
+    }
+
+    @Test
+    fun `403 with html body has no fabricated message`() {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .setHeader("Content-Type", "text/html")
+                .setBody("<html><body>Just a moment...</body></html>"),
+        )
+        val result = kotlinx.coroutines.runBlocking { resolver.resolve(baseUrl(), "123", "abc") }
+        val error = (result as AppResult.Failure).error as AppError.Network
+        assertEquals(403, error.httpCode)
+        assertEquals(null, error.message)
+    }
 }

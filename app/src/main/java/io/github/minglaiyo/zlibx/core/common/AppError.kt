@@ -41,6 +41,11 @@ sealed interface AppError {
     data class Auth(
         val kind: AuthKind,
         val cause: Throwable? = null,
+        /**
+         * 服务端给出的拒绝原因（如 "wrong email or password"）。可空：
+         * UI 优先显示它，缺省再按 kind 出通用文案。
+         */
+        val message: String? = null,
     ) : AppError {
         override val retryable: Boolean get() = kind.retryable
     }

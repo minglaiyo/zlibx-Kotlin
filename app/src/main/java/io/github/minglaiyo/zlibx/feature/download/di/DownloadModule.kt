@@ -34,15 +34,17 @@ object DownloadModule {
     @Provides
     fun provideDownloadDao(db: DownloadDatabase): DownloadDao = db.downloadDao()
 
-    /** 下载执行客户端：不带 Cookie（跨域 CDN 不回放会话）、手动重定向、长读超时。 */
+    /** 下载执行客户端：手动重定向、长读超时；会话 Cookie 由拦截器按域注入（跨域 CDN 不带）。 */
     @Provides
     @Singleton
     @NamedDownload
     fun provideDownloadOkHttpClient(
         headerInterceptor: HeaderInterceptor,
+        sessionCookieInterceptor: io.github.minglaiyo.zlibx.core.auth.SessionCookieInterceptor,
         dohDns: DohDns,
     ): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(headerInterceptor)
+        .addInterceptor(sessionCookieInterceptor)
         .dns(dohDns)
         .followRedirects(false)
         .followSslRedirects(false)
