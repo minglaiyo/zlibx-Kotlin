@@ -60,6 +60,23 @@ class DownloadRepository @Inject constructor(
     /** 删除记录（不动已发布的公共文件——那是用户的 Downloads）。 */
     suspend fun remove(id: Long) = dao.delete(id)
 
+    /**
+     * 失败重试（单条）：置回 QUEUED 并唤醒前台服务。已完成的任务
+     * 重试无意义，直接忽略；`.part` 还在磁盘上，续传接着跑。
+     */
+    suspend fun requeue(id: Long) {
+        val item = dao.byId(id) ?: return
+        if (item.state != DownloadEntity.STATE_FAILED) return
+        dao.setState(id, DownloadEntity.STATE_QUEUED, System.currentTimeMillis())
+        wake()
+    }
+
+    /** 失败批量重试：所有 FAILED 置回 QUEUED，一次唤醒服务。 */
+    suspend fun requeueAllFailed() {
+        val n = dao.requeueAllFailed(System.currentTimeMillis())
+        if (n > 0) wake()
+    }
+
     private fun wake() {
         val intent = Intent(context, DownloadService::class.java)
             .setAction(DownloadService.ACTION_PROCESS)

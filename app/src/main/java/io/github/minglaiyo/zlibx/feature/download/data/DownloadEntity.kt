@@ -85,6 +85,14 @@ interface DownloadDao {
     )
     suspend fun setFailed(id: Long, state: String, error: String, now: Long)
 
+    @Query("SELECT * FROM downloads WHERE id = :id LIMIT 1")
+    suspend fun byId(id: Long): DownloadEntity?
+
+    @Query(
+        "UPDATE downloads SET state = 'QUEUED', error = NULL, updatedAt = :now WHERE state = 'FAILED'",
+    )
+    suspend fun requeueAllFailed(now: Long): Int
+
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun delete(id: Long)
 }

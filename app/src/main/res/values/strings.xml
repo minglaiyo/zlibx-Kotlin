@@ -70,6 +70,14 @@
     <string name="download_state_completed">已下载</string>
     <string name="download_state_failed">失败</string>
     <string name="library_title">书架</string>
+    <string name="library_tab_active">进行中</string>
+    <string name="library_tab_completed">已完成</string>
+    <string name="library_retry">重试</string>
+    <string name="library_retry_all">重试全部失败任务（%1$d）</string>
+    <string name="library_group_today">今天</string>
+    <string name="library_group_yesterday">昨天</string>
+    <string name="library_group_week">本周</string>
+    <string name="library_group_earlier">更早</string>
 
     <string name="settings_account">账号</string>
     <string name="settings_account_login_summary">登录 Z-Library 账号以启用下载（匿名请求会被服务端拒绝）</string>
@@ -79,6 +87,18 @@
     <string name="settings_account_logging_in">登录中…</string>
     <string name="settings_account_logout">退出登录</string>
     <string name="settings_account_downloads_left">今日剩余下载：%1$d</string>
+    <string name="settings_account_cookie_title">或粘贴浏览器 Cookie 登录</string>
+    <string name="settings_account_cookie_hint">粘贴含 remix_userid / remix_userkey 的 Cookie 文本</string>
+    <string name="settings_account_cookie_import">导入 Cookie</string>
+    <string name="settings_account_cookie_importing">导入中…</string>
+    <string name="settings_mirror_title">线路</string>
+    <string name="settings_mirror_current">当前线路：%1$s</string>
+    <string name="settings_mirror_pinned">已手动固定（故障转移暂停）</string>
+    <string name="settings_mirror_auto">自动（故障转移可换线）</string>
+    <string name="settings_mirror_hint">输入域名，如 singlelogin.re</string>
+    <string name="settings_mirror_set">固定为当前线路</string>
+    <string name="settings_mirror_unpin">恢复自动</string>
+    <string name="settings_mirror_invalid">域名无效，请输入 https 站点域名</string>
 
     <string name="settings_appearance">外观</string>
     <string name="settings_theme">主题</string>

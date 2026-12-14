@@ -77,6 +77,40 @@ class AuthRepository @Inject constructor(
     }
 
     /**
+     * Cookie 导入登录（对照 Flutter 版 cookie_import.dart）：用户把
+     * 浏览器里复制的 Cookie（`remix_userid=...; remix_userkey=...`，
+     * 或整段请求头/多行文本）粘进来，解析出会话对直接落会话——
+     * 适合只有网页登录、不想在应用里输密码的场景。
+     *
+     * - 文本里找不到两个凭据 → Parse 失败，不动现有登录态；
+     * - 解析成功 → 先落会话，再走 [revalidate] 拉 profile：凭据被
+     *   服务端拒绝（已过期）则清空并报错，网络失败则保留会话
+     *   （Cookie 本身已存上，额度下次复验再补）。
+     */
+    suspend fun importCookie(raw: String): AppResult<SessionSnapshot> = withContext(Dispatchers.IO) {
+        val userId = Regex("remix_userid\\s*=\\s*\"?(\\d+)\"?").find(raw)?.groupValues?.get(1)
+        val userKey = Regex("remix_userkey\\s*=\\s*\"?([A-Za-z0-9%+._-]+)\"?")
+            .find(raw)?.groupValues?.get(1)
+        if (userId == null || userKey == null) {
+            return@withContext AppResult.Failure(
+                AppError.Auth(
+                    AuthKind.INVALID_CREDENTIALS,
+                    message = "没有找到 remix_userid / remix_userkey，请从浏览器复制完整的 Z-Library Cookie",
+                ),
+            )
+        }
+        sessionManager.update(SessionSnapshot(userId = userId, userKey = userKey))
+        when (val re = revalidate()) {
+            is Revalidation.Refreshed -> AppResult.Success(re.snapshot)
+            is Revalidation.Expired -> AppResult.Failure(
+                AppError.Auth(AuthKind.SESSION_EXPIRED, message = "导入的 Cookie 已失效，请重新在浏览器登录后复制"),
+            )
+            // profile 拉不到（断网/墙）不算导入失败：会话已落库。
+            else -> AppResult.Success(SessionSnapshot(userId = userId, userKey = userKey))
+        }
+    }
+
+    /**
      * 会话复验（对齐 Flutter 版 loginWithToken 的 reverify 流程）：用
      * 存储凭据对 `/eapi/user/profile` 复核。
      *

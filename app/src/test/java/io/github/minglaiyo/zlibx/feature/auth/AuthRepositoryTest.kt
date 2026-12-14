@@ -228,6 +228,43 @@ class AuthRepositoryTest {
         assertEquals("5", store.flow.value?.userId)
     }
 
+    @Test
+    fun `importCookie without credentials fails and keeps session`() = runBlocking {
+        val (repo, store, manager) = build()
+        val result = repo.importCookie("nothing useful here")
+        assertTrue(result is AppResult.Failure)
+        assertNull(store.flow.value)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `importCookie parses the pair and completes via profile`() = runBlocking {
+        val (repo, store, manager) = build()
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"success":1,"user":{"id":"42","email":"c@d.e","downloadsLeft":9}}"""),
+        )
+        val result = repo.importCookie(
+            "Other=1; remix_userid=42; remix_userkey=key42; theme=dark",
+        )
+        val snapshot = (result as AppResult.Success).value
+        assertEquals("42", snapshot.userId)
+        assertEquals("key42", snapshot.userKey)
+        assertEquals("c@d.e", snapshot.email)
+        assertEquals(9, snapshot.downloadsLeft)
+        assertEquals("/eapi/user/profile", server.takeRequest().path)
+    }
+
+    @Test
+    fun `importCookie with expired cookie clears the session`() = runBlocking {
+        val (repo, store, manager) = build()
+        server.enqueue(MockResponse().setResponseCode(401).setBody("unauthorized"))
+        val result = repo.importCookie("remix_userid=5; remix_userkey=stale")
+        assertTrue(result is AppResult.Failure)
+        assertNull(store.flow.value)
+    }
+
     // ---- SessionCookieInterceptor ----
 
     @Test

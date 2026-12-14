@@ -10,12 +10,14 @@ import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.datastore.AppSettings
 import io.github.minglaiyo.zlibx.core.datastore.SettingsRepository
 import io.github.minglaiyo.zlibx.core.datastore.ThemeMode
+import io.github.minglaiyo.zlibx.core.network.BaseUrlRepository
 import io.github.minglaiyo.zlibx.feature.auth.AuthRepository
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -26,11 +28,19 @@ data class AuthUiState(
     val error: String? = null,
 )
 
+/** 线路区块状态：当前 baseUrl、是否手动固定、非法输入提示。 */
+data class MirrorUiState(
+    val baseUrl: String = "",
+    val pinned: Boolean = false,
+    val invalid: Boolean = false,
+)
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val searchPreferences: SearchPreferences,
     private val authRepository: AuthRepository,
+    private val baseUrlRepository: BaseUrlRepository,
     sessionManager: SessionManager,
 ) : ViewModel() {
 
@@ -57,7 +67,19 @@ class SettingsViewModel @Inject constructor(
         )
 
     private val _authUi = MutableStateFlow(AuthUiState())
+    private val _mirrorUi = MutableStateFlow(MirrorUiState())
     val authUi: StateFlow<AuthUiState> = _authUi.asStateFlow()
+
+    /** 线路：当前 baseUrl + 固定态。 */
+    val mirrorUi: StateFlow<MirrorUiState> = combine(
+        baseUrlRepository.baseUrl,
+        baseUrlRepository.pinned,
+    ) { base, pinned -> MirrorUiState(baseUrl = base, pinned = pinned) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = MirrorUiState(),
+        )
 
     fun login(email: String, password: String) {
         if (_authUi.value.loggingIn) return
@@ -80,6 +102,44 @@ class SettingsViewModel @Inject constructor(
 
     fun logout() {
         viewModelScope.launch { authRepository.logout() }
+    }
+
+    /** Cookie 导入登录（对照 Flutter 版 cookie_import）。 */
+    fun importCookie(raw: String) {
+        if (_authUi.value.loggingIn) return
+        _authUi.value = AuthUiState(loggingIn = true, error = null)
+        viewModelScope.launch {
+            when (val result = authRepository.importCookie(raw)) {
+                is AppResult.Success -> _authUi.value = AuthUiState(loggingIn = false)
+                is AppResult.Failure -> {
+                    val err = result.error
+                    _authUi.value = AuthUiState(
+                        loggingIn = false,
+                        error = (err as? AppError.Auth)?.message
+                            ?: (err as? AppError.Network)?.message
+                            ?: "Cookie 导入失败，请检查文本",
+                    )
+                }
+            }
+        }
+    }
+
+    /** 手动固定线路：接受裸域名或完整 https URL。 */
+    fun pinMirror(raw: String) {
+        val candidate = raw.trim().let { if (it.contains("://")) it else "https://$it" }
+        viewModelScope.launch {
+            try {
+                baseUrlRepository.pinBaseUrl(candidate)
+                _mirrorUi.value = mirrorUi.value.copy(invalid = false)
+            } catch (_: IllegalArgumentException) {
+                _mirrorUi.value = mirrorUi.value.copy(invalid = true)
+            }
+        }
+    }
+
+    /** 解除固定，回到自动故障转移。 */
+    fun unpinMirror() {
+        viewModelScope.launch { baseUrlRepository.unpin() }
     }
 
     fun setThemeMode(mode: ThemeMode) {

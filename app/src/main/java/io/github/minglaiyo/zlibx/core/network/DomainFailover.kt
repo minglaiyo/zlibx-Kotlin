@@ -59,6 +59,8 @@ class DomainFailover @Inject constructor(
         val current = baseUrlRepository.baseUrl.first()
         val primary = request(current)
         if (!enabled || !isDomainFailure(primary)) return primary
+        // 用户手动固定的线路不自动换（Flutter 版自定义线路语义）。
+        if (baseUrlRepository.pinned.first()) return primary
 
         val working = pickWorkingDomain(current) ?: return primary
         val retry = request(working)
@@ -133,6 +135,7 @@ class DomainFailover @Inject constructor(
      */
     suspend fun warmUp(): String? {
         if (!enabled) return null
+        if (baseUrlRepository.pinned.first()) return null
         val current = baseUrlRepository.baseUrl.first()
         val working = pickWorkingDomain(current, includeCurrent = true) ?: return null
         if (working != current) {
