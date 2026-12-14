@@ -9,7 +9,9 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import javax.inject.Inject
@@ -108,6 +110,46 @@ class NetworkClient @Inject constructor(
             }
         }.build()
         val request = Request.Builder().url(url).applyHeaders(headers).post(body).build()
+        return executeWithBody(request, client, parse)
+    }
+
+    /**
+     * POST 原始字符串 body（Content-Type 可指定）并用 [parse] 转换响应。
+     * 供 papi 评论接口使用（`/papi/comments/add` 发 JSON、like 发空体）。
+     */
+    suspend fun <T> postRaw(
+        urlOrPath: String,
+        body: String,
+        contentType: String = "application/json; charset=utf-8",
+        parse: (String) -> T,
+        headers: Map<String, String> = emptyMap(),
+        client: OkHttpClient? = null,
+    ): AppResult<T> {
+        val url = try {
+            resolve(urlOrPath)
+        } catch (e: IllegalArgumentException) {
+            return AppResult.Failure(NetworkErrorMapper.parseError(e))
+        }
+        val requestBody = body.toByteArray(Charsets.UTF_8)
+            .toRequestBody(contentType.toMediaTypeOrNull())
+        val request = Request.Builder().url(url).applyHeaders(headers)
+            .post(requestBody).build()
+        return executeWithBody(request, client, parse)
+    }
+
+    /** DELETE 请求并用 [parse] 转换响应（papi 评论删除）。 */
+    suspend fun <T> delete(
+        urlOrPath: String,
+        parse: (String) -> T,
+        headers: Map<String, String> = emptyMap(),
+        client: OkHttpClient? = null,
+    ): AppResult<T> {
+        val url = try {
+            resolve(urlOrPath)
+        } catch (e: IllegalArgumentException) {
+            return AppResult.Failure(NetworkErrorMapper.parseError(e))
+        }
+        val request = Request.Builder().url(url).applyHeaders(headers).delete().build()
         return executeWithBody(request, client, parse)
     }
 

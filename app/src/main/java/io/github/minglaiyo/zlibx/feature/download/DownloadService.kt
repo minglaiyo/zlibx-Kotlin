@@ -152,7 +152,7 @@ class DownloadService : Service() {
             val displayName = sanitizeFileName(
                 "${item.title}.${item.format ?: "bin"}",
             )
-            val uri = publisher.publish(stage, displayName)
+            val uri = publisher.publish(stage, displayName, item.subfolder)
             stage.delete()
             meta.delete()
             dao.setFinished(

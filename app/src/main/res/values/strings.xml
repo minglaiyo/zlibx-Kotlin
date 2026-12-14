@@ -149,4 +149,61 @@
     <string name="diagnostics_rerun">重新诊断</string>
     <string name="diagnostics_copy">复制报告</string>
     <string name="diagnostics_running">正在诊断…</string>
+
+    <!-- v0.13.0 详情页完整复刻 -->
+    <string name="detail_comments">评论</string>
+    <string name="detail_add_booklist">加入书单</string>
+    <string name="detail_related_booklists">关联书单</string>
+    <string name="detail_author_hint">查看作者全部作品</string>
+    <string name="detail_removed">已移除</string>
+    <string name="detail_copyright_removed">版权下架</string>
+    <string name="detail_custom_folder">指定下载文件夹</string>
+    <string name="detail_custom_folder_hint">Download/zlibx 下的子文件夹名，留空用默认</string>
+    <string name="detail_custom_folder_preview">保存位置：Download/zlibx/%1$s/</string>
+    <string name="detail_file_exists_title">文件已存在</string>
+    <string name="detail_file_exists_body">这本书的文件可能已经下载过了。</string>
+    <string name="detail_file_exists_open">打开已有文件</string>
+    <string name="detail_file_exists_redownload">重新下载</string>
+
+    <!-- 评论页 -->
+    <string name="comments_title">评论</string>
+    <string name="comments_disabled">本书评论区已关闭</string>
+    <string name="comments_empty">还没有评论，来说点什么吧</string>
+    <string name="comments_hint">写下你的评论…</string>
+    <string name="comments_send">发送</string>
+    <string name="comments_reply">回复</string>
+    <string name="comments_replying_to">回复 %1$s</string>
+    <string name="comments_cancel_reply">取消回复</string>
+    <string name="comments_like">点赞</string>
+    <string name="comments_delete">删除</string>
+    <string name="comments_delete_confirm">确定删除这条评论？</string>
+    <string name="comments_too_short">评论至少需要 3 个字符</string>
+    <string name="comments_post_failed">发表失败，请重试</string>
+    <string name="comments_like_failed">点赞失败，请重试</string>
+    <string name="comments_load_failed">评论加载失败</string>
+
+    <!-- 作者页 -->
+    <string name="author_title">作者作品</string>
+    <string name="author_empty">没有找到这位作者的作品</string>
+    <string name="author_search_fallback">按作者名搜索</string>
+    <string name="author_books_count">%1$d 本作品</string>
+
+    <!-- 加入书单 -->
+    <string name="booklist_add_title">加入书单</string>
+    <string name="booklist_add_empty">还没有书单，先去创建一个吧</string>
+    <string name="booklist_add_success">已加入书单</string>
+    <string name="booklist_add_failed">加入失败，请重试</string>
+    <string name="booklist_added">已加入</string>
+    <string name="booklist_need_login">登录后才能加入书单</string>
+    <string name="booklist_search_hint">搜索我的书单</string>
+    <string name="booklist_load_failed">书单加载失败</string>
+
+    <!-- 关联书单 -->
+    <string name="related_booklists_title">关联书单</string>
+    <string name="related_booklists_empty">这本书还没有被收录进公开书单</string>
+
+    <!-- 阅读器 -->
+    <string name="reader_refresh">刷新</string>
+    <string name="reader_error">页面加载失败</string>
+    <string name="reader_retry">重新加载</string>
 </resources>

@@ -1,5 +1,6 @@
 package io.github.minglaiyo.zlibx.feature.search.ui
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,6 +35,7 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class SearchViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val searchBooks: SearchBooksUseCase,
     private val searchPreferences: SearchPreferences,
 ) : ViewModel() {
@@ -78,6 +80,11 @@ class SearchViewModel @Inject constructor(
     private var lastSubmittedQuery: String? = null
 
     init {
+        // 从详情页"作者/出版社/分类"跳转时带入的初始查询词，立即搜索。
+        savedStateHandle.get<String>(ARG_INITIAL_QUERY)?.takeIf { it.isNotBlank() }?.let {
+            _query.value = it
+            submitSearch(it)
+        }
         viewModelScope.launch {
             _query
                 .debounce(SEARCH_DEBOUNCE_MILLIS)
@@ -195,5 +202,7 @@ class SearchViewModel @Inject constructor(
 
     companion object {
         const val SEARCH_DEBOUNCE_MILLIS: Long = 300
+        /** 外部（详情页可点字段）带入的初始查询词。 */
+        const val ARG_INITIAL_QUERY: String = "initial_query"
     }
 }
