@@ -8,6 +8,7 @@ import io.github.minglaiyo.zlibx.feature.search.domain.SearchHistoryRules
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPage
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPreferences
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchRepository
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,10 +36,12 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModelTest {
 
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
     private class FakeSearchRepository : SearchRepository {
-        val calls = mutableListOf<Triple<SearchSource, String, Int>>()
+        val calls = mutableListOf<Quad<SearchSource, String, Int, SearchFilters>>()
         var delayMillis: Long = 0
-        var pages: (SearchSource, String, Int) -> SearchPage = { source, query, page ->
+        var pages: (SearchSource, String, Int, SearchFilters) -> SearchPage = { source, query, page, _ ->
             SearchPage(
                 books = listOf(
                     SearchBook(
@@ -57,10 +60,11 @@ class SearchViewModelTest {
             source: SearchSource,
             query: String,
             page: Int,
+            filters: SearchFilters,
         ): AppResult<SearchPage> {
-            calls += Triple(source, query, page)
+            calls += Quad(source, query, page, filters)
             if (delayMillis > 0) delay(delayMillis)
-            return AppResult.Success(pages(source, query, page))
+            return AppResult.Success(pages(source, query, page, filters))
         }
     }
 
@@ -109,6 +113,26 @@ class SearchViewModelTest {
     ): SearchViewModel = SearchViewModel(SearchBooksUseCase(repository, preferences), preferences)
 
     @Test
+    fun `applyFilters re-runs the search with the new filters`() = runTest(testDispatcher) {
+        val repository = FakeSearchRepository()
+        val viewModel = createViewModel(repository)
+        backgroundScope.launch { viewModel.uiState.collect { } }
+
+        viewModel.onQueryChange("三体")
+        advanceTimeBy(300)
+        runCurrent()
+        assertEquals(1, repository.calls.size)
+
+        val filters = SearchFilters(language = "chinese", order = "year", yearFrom = 2000)
+        viewModel.applyFilters(filters)
+        runCurrent()
+
+        assertEquals(2, repository.calls.size)
+        assertEquals(filters, repository.calls[1].fourth)
+        assertEquals(filters, viewModel.uiState.value.filters)
+    }
+
+    @Test
     fun `rapid typing debounces to a single search for the last query`() = runTest(testDispatcher) {
         val repository = FakeSearchRepository()
         val viewModel = createViewModel(repository)
@@ -122,7 +146,7 @@ class SearchViewModelTest {
         advanceTimeBy(300)
         runCurrent()
 
-        assertEquals(listOf(Triple(SearchSource.ZLIBRARY, "abc", 1)), repository.calls)
+        assertEquals(listOf(Quad(SearchSource.ZLIBRARY, "abc", 1, SearchFilters())), repository.calls)
         val status = viewModel.uiState.value.status
         assertTrue(status is SearchStatus.Success)
         assertEquals("Book abc 1", (status as SearchStatus.Success).books.single().title)
@@ -167,7 +191,7 @@ class SearchViewModelTest {
     @Test
     fun `load more appends and dedups by id`() = runTest(testDispatcher) {
         val repository = FakeSearchRepository()
-        repository.pages = { source, query, page ->
+        repository.pages = { source, query, page, _ ->
             when (page) {
                 1 -> SearchPage(
                     books = listOf(
@@ -218,8 +242,8 @@ class SearchViewModelTest {
 
         assertEquals(
             listOf(
-                Triple(SearchSource.ZLIBRARY, "x", 1),
-                Triple(SearchSource.ANNA, "x", 1),
+                Quad(SearchSource.ZLIBRARY, "x", 1, SearchFilters()),
+                Quad(SearchSource.ANNA, "x", 1, SearchFilters()),
             ),
             repository.calls,
         )

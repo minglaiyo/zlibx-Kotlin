@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBooksUseCase
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPreferences
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import kotlinx.coroutines.Job
@@ -41,6 +42,7 @@ class SearchViewModel @Inject constructor(
     private val _source = MutableStateFlow(SearchSource.ZLIBRARY)
     private val _status = MutableStateFlow<SearchStatus>(SearchStatus.Idle)
     private val _loadingMore = MutableStateFlow(false)
+    private val _filters = MutableStateFlow(SearchFilters())
 
     private val recentSearches: StateFlow<List<String>> =
         searchPreferences.recentSearches.stateIn(
@@ -63,6 +65,8 @@ class SearchViewModel @Inject constructor(
             recentSearches = recent,
             isLoadingMore = loadingMore,
         )
+    }.combine(_filters) { state, filters ->
+        state.copy(filters = filters)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -126,7 +130,7 @@ class SearchViewModel @Inject constructor(
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             val id = ++requestId
-            val result = searchBooks(source, query, nextPage)
+            val result = searchBooks(source, query, nextPage, _filters.value)
             if (id != requestId) return@launch
             _loadingMore.value = false
             when (result) {
@@ -150,6 +154,16 @@ class SearchViewModel @Inject constructor(
         lastSubmittedQuery?.let { search(it) }
     }
 
+    /**
+     * 应用过滤弹层结果：对照 Flutter 版 SearchFilters.apply —— 写回
+     * 状态并立即重跑搜索（首页重置），「重置」按钮等价于空过滤器。
+     */
+    fun applyFilters(filters: SearchFilters) {
+        if (filters == _filters.value) return
+        _filters.value = filters
+        lastSubmittedQuery?.let { search(it) }
+    }
+
     fun deleteHistory(keyword: String) {
         viewModelScope.launch { searchPreferences.removeSearch(keyword) }
     }
@@ -166,7 +180,7 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch { searchPreferences.rememberSearch(query) }
         searchJob = viewModelScope.launch {
             val id = ++requestId
-            val result = searchBooks(_source.value, query, 1)
+            val result = searchBooks(_source.value, query, 1, _filters.value)
             if (id != requestId) return@launch
             _status.value = when (result) {
                 is AppResult.Success -> SearchStatus.Success(

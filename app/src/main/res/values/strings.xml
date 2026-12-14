@@ -25,6 +25,17 @@
     <string name="search_error_challenge">需要验证，请稍后重试</string>
     <string name="search_error_parse">结果解析失败</string>
     <string name="search_error_generic">搜索失败，请重试</string>
+    <string name="search_filter_title">高级搜索</string>
+    <string name="search_filter_reset">重置</string>
+    <string name="search_filter_apply">应用</string>
+    <string name="search_filter_year_from">出版年份（从）</string>
+    <string name="search_filter_year_to">出版年份（到）</string>
+    <string name="search_filter_exact">仅精确匹配标题</string>
+    <string name="search_filter_language">语言</string>
+    <string name="search_filter_extension">格式</string>
+    <string name="search_filter_order">排序</string>
+    <string name="search_filter_open">高级搜索筛选</string>
+    <string name="search_filter_zlibrary_only">高级搜索仅对 Z-Library 源生效</string>
 
     <string name="library_placeholder_title">书架还是空的</string>
     <string name="library_placeholder_body">收藏、书单、下载记录从阶段 4 开始按账号隔离落库。</string>

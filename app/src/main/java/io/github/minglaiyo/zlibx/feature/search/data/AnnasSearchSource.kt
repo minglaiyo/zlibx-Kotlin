@@ -5,6 +5,7 @@ import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.common.AuthKind
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPage
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSourceApi
@@ -33,7 +34,7 @@ class AnnasSearchSource @Inject constructor(
 
     override val source: SearchSource = SearchSource.ANNA
 
-    override suspend fun search(query: String, page: Int): AppResult<SearchPage> {
+    override suspend fun search(query: String, page: Int, filters: SearchFilters): AppResult<SearchPage> {
         var lastError: AppError? = null
         for (mirror in mirrorProvider.mirrors(SearchSource.ANNA)) {
             val url = AnnaParsing.buildSearchUrl(mirror, query, page)

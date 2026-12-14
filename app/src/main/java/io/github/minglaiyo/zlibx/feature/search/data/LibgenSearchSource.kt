@@ -4,6 +4,7 @@ import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPage
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSourceApi
@@ -31,7 +32,7 @@ class LibgenSearchSource @Inject constructor(
 
     override val source: SearchSource = SearchSource.LIBGEN
 
-    override suspend fun search(query: String, page: Int): AppResult<SearchPage> {
+    override suspend fun search(query: String, page: Int, filters: SearchFilters): AppResult<SearchPage> {
         var lastError: AppError? = null
         for (mirror in mirrorProvider.mirrors(SearchSource.LIBGEN)) {
             val url = buildString {
