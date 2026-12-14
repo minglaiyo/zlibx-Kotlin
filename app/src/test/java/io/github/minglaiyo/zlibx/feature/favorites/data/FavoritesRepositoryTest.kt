@@ -160,4 +160,35 @@ class FavoritesRepositoryTest {
         val error = (result as AppResult.Failure).error
         assertEquals("please login", (error as AppError.Network).message)
     }
+
+    @Test
+    fun `http 403 keeps the server error body as the probe message`() = runTest {
+        // 服务端对未登录/会话被拒都答 403 + JSON（沙箱 2026-12-14 实测），
+        // 错误体必须透传出来才能区分「Please login」与「Invalid credentials」。
+        server.enqueue(
+            MockResponse().setResponseCode(403)
+                .setBody("""{"success":0,"error":"Please login"}"""),
+        )
+
+        val result = repository.savedPage(1)
+
+        assertTrue(result is AppResult.Failure)
+        val error = (result as AppResult.Failure).error
+        assertTrue(error is AppError.Auth)
+        assertEquals("Please login", (error as AppError.Auth).message)
+    }
+
+    @Test
+    fun `http 403 invalid credentials surfaces the exact server words`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(403)
+                .setBody("""{"success":0,"error":"Invalid credentials"}"""),
+        )
+
+        val result = repository.save("123")
+
+        assertTrue(result is AppResult.Failure)
+        val error = (result as AppResult.Failure).error
+        assertEquals("Invalid credentials", (error as AppError.Auth).message)
+    }
 }

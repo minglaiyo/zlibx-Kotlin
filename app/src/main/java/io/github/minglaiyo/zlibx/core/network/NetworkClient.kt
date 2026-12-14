@@ -205,7 +205,12 @@ class NetworkClient @Inject constructor(
                 (client ?: okHttpClient).newCall(request).execute()
             }
             if (!response.isSuccessful) {
-                val error = NetworkErrorMapper.fromResponse(response)
+                // 读一段错误体（上限 16KB）再关：eapi 的拒绝语义在 body 里，
+                // 状态码只有一半信息（403 "Please login" vs "Invalid
+                // credentials" 是完全不同的两个问题）。
+                val errorBody = runCatching { response.peekBody(MAX_ERROR_BODY_BYTES).string() }
+                    .getOrNull()
+                val error = NetworkErrorMapper.fromResponse(response, errorBody)
                 response.close()
                 AppResult.Failure(error)
             } else {
@@ -221,5 +226,8 @@ class NetworkClient @Inject constructor(
     companion object {
         /** 探测超时，与 Flutter DomainProbe.requestTimeout 一致（8 秒）。 */
         const val PROBE_TIMEOUT_MILLIS: Long = 8_000
+
+        /** 非 2xx 错误体的读取上限（字节）。 */
+        const val MAX_ERROR_BODY_BYTES: Long = 16 * 1_024
     }
 }
