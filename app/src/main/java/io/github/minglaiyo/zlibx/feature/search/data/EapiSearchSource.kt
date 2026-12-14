@@ -3,6 +3,7 @@ package io.github.minglaiyo.zlibx.feature.search.data
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPage
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSourceApi
@@ -43,11 +44,25 @@ class EapiSearchSource @Inject constructor(
 
     override val source: SearchSource = SearchSource.ZLIBRARY
 
-    override suspend fun search(query: String, page: Int): AppResult<SearchPage> {
+    override suspend fun search(
+        query: String,
+        page: Int,
+        filters: SearchFilters,
+    ): AppResult<SearchPage> {
+        // 过滤字段对照 Flutter 版 search()（zlibrary_api.dart）：
+        // yearFrom/yearTo 整数、languages/extensions 发列表（postForm
+        // 会编成 `key[]=` 括号重复项，裸重复 key 会被服务端静默丢弃）、
+        // order 为 null 不发、精确匹配发表单字段 `e=1`。
         val fields = mapOf<String, Any?>(
             "message" to query,
             "page" to page,
             "limit" to PAGE_SIZE,
+            "yearFrom" to filters.yearFrom,
+            "yearTo" to filters.yearTo,
+            "languages" to filters.language?.let { listOf(it) },
+            "extensions" to filters.extension?.let { listOf(it) },
+            "order" to filters.order,
+            "e" to if (filters.exact) "1" else null,
         )
         // 经 DomainFailover：当前域名不可达时按 Flutter 原版的候选域名族
         // 探测并切换，避免「网络不可用」无法换线路。

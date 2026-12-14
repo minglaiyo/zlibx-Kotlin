@@ -43,11 +43,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import coil.compose.SubcomposeAsyncImage
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
+import io.github.minglaiyo.zlibx.core.ui.CoverUrl
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailStatus
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
@@ -70,9 +72,8 @@ private fun openContent(context: android.content.Context, uri: Uri) {
  * 书籍详情页（阶段 3 第一块）。对照 Flutter 版 detail 页的信息层级：
  * 封面/格式位 + 标题 + 作者 + 元信息行 + 描述 + 出版信息表。
  *
- * - 封面沿用搜索页的占位格（不引 Coil，见 SearchScreen 注释）。
- * - 「下载」按钮是占位：下载引擎（前台服务/断点续传/MediaStore）是
- *   阶段 3 的下一块，按钮先置灰并提示，不假装可用。
+ * - 封面用 Coil 加载 800 档大图（对照 Flutter 版详情页），加载中/
+ *   失败回落格式占位格。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -148,16 +149,46 @@ private fun DetailBody(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 详情大图走 800 档（对照 Flutter 版详情页）；加载中/失败
+            // 回落格式占位格。cover-not-exists 占位链接已在 CoverUrl
+            // 里折算成 null，不会伪装成真封面。
+            val coverModel = CoverUrl.atWidth(book.cover, 800)
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier.size(width = 96.dp, height = 144.dp),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = book.extension?.uppercase(Locale.ROOT) ?: "—",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (coverModel == null) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = book.extension?.uppercase(Locale.ROOT) ?: "—",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    SubcomposeAsyncImage(
+                        model = coverModel,
+                        contentDescription = null,
+                        modifier = Modifier.size(width = 96.dp, height = 144.dp),
+                        loading = {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = book.extension?.uppercase(Locale.ROOT) ?: "—",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        error = {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = book.extension?.uppercase(Locale.ROOT) ?: "—",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
                     )
                 }
             }

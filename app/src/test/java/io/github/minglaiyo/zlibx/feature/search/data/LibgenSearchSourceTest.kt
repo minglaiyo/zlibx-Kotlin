@@ -10,6 +10,7 @@ import io.github.minglaiyo.zlibx.core.network.LoggingInterceptor
 import io.github.minglaiyo.zlibx.core.network.LogSink
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.core.network.OkHttpClientFactory
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -114,7 +115,7 @@ class LibgenSearchSourceTest {
     fun `li layout success parses rows and requests index php`() = runTest {
         server1.enqueue(MockResponse().setResponseCode(200).setBody(liHtml))
 
-        val result = createSource(listOf(mirrorUrl(server1))).search("三体", 1)
+        val result = createSource(listOf(mirrorUrl(server1))).search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Success)
         val page = (result as AppResult.Success).value
@@ -132,7 +133,7 @@ class LibgenSearchSourceTest {
     fun `legacy layout success parses rows`() = runTest {
         server1.enqueue(MockResponse().setResponseCode(200).setBody(legacyHtml))
 
-        val result = createSource(listOf(mirrorUrl(server1))).search("三体", 1)
+        val result = createSource(listOf(mirrorUrl(server1))).search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Success)
         val page = (result as AppResult.Success).value
@@ -149,7 +150,7 @@ class LibgenSearchSourceTest {
                 .setBody("<html><head><title>Library Genesis</title></head><body>No books found</body></html>"),
         )
 
-        val result = createSource(listOf(mirrorUrl(server1))).search("nothing", 1)
+        val result = createSource(listOf(mirrorUrl(server1))).search("nothing", 1, SearchFilters())
 
         assertTrue(result is AppResult.Success)
         val page = (result as AppResult.Success).value
@@ -165,7 +166,7 @@ class LibgenSearchSourceTest {
         )
         server2.enqueue(MockResponse().setResponseCode(200).setBody(liHtml))
 
-        val result = createSource(listOf(mirrorUrl(server1), mirrorUrl(server2))).search("三体", 1)
+        val result = createSource(listOf(mirrorUrl(server1), mirrorUrl(server2))).search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Success)
         assertEquals(2, (result as AppResult.Success).value.books.size)
@@ -179,7 +180,7 @@ class LibgenSearchSourceTest {
                 .setBodyDelay(2, TimeUnit.SECONDS),
         )
 
-        val result = createSource(listOf(mirrorUrl(server1)), readTimeoutMillis = 200).search("三体", 1)
+        val result = createSource(listOf(mirrorUrl(server1)), readTimeoutMillis = 200).search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Failure)
         val error = (result as AppResult.Failure).error

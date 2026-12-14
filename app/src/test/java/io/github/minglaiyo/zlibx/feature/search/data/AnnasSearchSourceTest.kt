@@ -11,6 +11,7 @@ import io.github.minglaiyo.zlibx.core.network.LogSink
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.core.network.OkHttpClientFactory
 import io.github.minglaiyo.zlibx.core.network.BaseUrlRepository
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -117,7 +118,7 @@ class AnnasSearchSourceTest {
     fun `success parses rows from the first mirror`() = runTest {
         server1.enqueue(MockResponse().setResponseCode(200).setBody(annaPage(searchRows)))
 
-        val result = createSource(listOf(mirrorUrl(server1))).search("三体", 1)
+        val result = createSource(listOf(mirrorUrl(server1))).search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Success)
         val page = (result as AppResult.Success).value
@@ -135,7 +136,7 @@ class AnnasSearchSourceTest {
     fun `empty results on a real Anna page is a successful empty page`() = runTest {
         server1.enqueue(MockResponse().setResponseCode(200).setBody(annaPage("No results found")))
 
-        val result = createSource(listOf(mirrorUrl(server1))).search("nothing", 1)
+        val result = createSource(listOf(mirrorUrl(server1))).search("nothing", 1, SearchFilters())
 
         assertTrue(result is AppResult.Success)
         val page = (result as AppResult.Success).value
@@ -151,7 +152,7 @@ class AnnasSearchSourceTest {
         )
         server2.enqueue(MockResponse().setResponseCode(200).setBody(annaPage(searchRows)))
 
-        val result = createSource(listOf(mirrorUrl(server1), mirrorUrl(server2))).search("三体", 1)
+        val result = createSource(listOf(mirrorUrl(server1), mirrorUrl(server2))).search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Success)
         assertEquals(2, (result as AppResult.Success).value.books.size)
@@ -165,7 +166,7 @@ class AnnasSearchSourceTest {
                 .setBody("<html><head><title>Just a moment...</title></head><body></body></html>"),
         )
 
-        val result = createSource(listOf(mirrorUrl(server1))).search("三体", 1)
+        val result = createSource(listOf(mirrorUrl(server1))).search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Failure)
         val error = (result as AppResult.Failure).error
@@ -178,7 +179,7 @@ class AnnasSearchSourceTest {
         server1.enqueue(MockResponse().setResponseCode(500))
         server2.enqueue(MockResponse().setResponseCode(200).setBody(annaPage(searchRows)))
 
-        val result = createSource(listOf(mirrorUrl(server1), mirrorUrl(server2))).search("三体", 1)
+        val result = createSource(listOf(mirrorUrl(server1), mirrorUrl(server2))).search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Success)
         assertEquals(2, (result as AppResult.Success).value.books.size)
@@ -191,7 +192,7 @@ class AnnasSearchSourceTest {
                 .setBodyDelay(2, TimeUnit.SECONDS),
         )
 
-        val result = createSource(listOf(mirrorUrl(server1)), readTimeoutMillis = 200).search("三体", 1)
+        val result = createSource(listOf(mirrorUrl(server1)), readTimeoutMillis = 200).search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Failure)
         val error = (result as AppResult.Failure).error

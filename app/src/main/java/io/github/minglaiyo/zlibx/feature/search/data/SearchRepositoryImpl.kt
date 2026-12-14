@@ -1,6 +1,7 @@
 package io.github.minglaiyo.zlibx.feature.search.data
 
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPage
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchRepository
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
@@ -20,9 +21,12 @@ class SearchRepositoryImpl @Inject constructor(
         source: SearchSource,
         query: String,
         page: Int,
+        filters: SearchFilters,
     ): AppResult<SearchPage> = when (source) {
-        SearchSource.ZLIBRARY -> eapiSearchSource.search(query, page)
-        SearchSource.ANNA -> annasSearchSource.search(query, page)
-        SearchSource.LIBGEN -> libgenSearchSource.search(query, page)
+        // 高级过滤器现阶段只有 eapi 源实现：其余源是 HTML 站点，
+        // 不映射参数（UI 在非 eapi 源上禁用入口）。
+        SearchSource.ZLIBRARY -> eapiSearchSource.search(query, page, filters)
+        SearchSource.ANNA -> annasSearchSource.search(query, page, filters)
+        SearchSource.LIBGEN -> libgenSearchSource.search(query, page, filters)
     }
 }

@@ -4,6 +4,7 @@ import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.network.BaseUrlRepository
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.core.network.DiamWallInterceptor
 import io.github.minglaiyo.zlibx.core.network.HeaderInterceptor
 import io.github.minglaiyo.zlibx.core.network.LoggingInterceptor
@@ -89,7 +90,7 @@ class EapiSearchSourceTest {
     fun `success parses books pagination and derived fields`() = runTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody(successJson))
 
-        val result = createSource().search("三体", 1)
+        val result = createSource().search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Success)
         val page = (result as AppResult.Success).value
@@ -129,7 +130,7 @@ class EapiSearchSourceTest {
                 .setBody("""{"success":1,"books":[],"pagination":{"total_pages":1}}"""),
         )
 
-        val result = createSource().search("nothing", 1)
+        val result = createSource().search("nothing", 1, SearchFilters())
 
         assertTrue(result is AppResult.Success)
         val page = (result as AppResult.Success).value
@@ -144,7 +145,7 @@ class EapiSearchSourceTest {
                 .setBody("""{"success":0,"error":"Access denied"}"""),
         )
 
-        val result = createSource().search("三体", 1)
+        val result = createSource().search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Failure)
         val error = (result as AppResult.Failure).error
@@ -160,7 +161,7 @@ class EapiSearchSourceTest {
                 .setBodyDelay(2, TimeUnit.SECONDS),
         )
 
-        val result = createSource(readTimeoutMillis = 200).search("三体", 1)
+        val result = createSource(readTimeoutMillis = 200).search("三体", 1, SearchFilters())
 
         assertTrue(result is AppResult.Failure)
         val error = (result as AppResult.Failure).error
@@ -173,7 +174,7 @@ class EapiSearchSourceTest {
     fun `request is a form POST to eapi with the android source header`() = runTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody(successJson))
 
-        createSource().search("三体", 1)
+        createSource().search("三体", 1, SearchFilters())
 
         val request = server.takeRequest(5, TimeUnit.SECONDS)
         assertEquals("POST", request?.method)
@@ -183,5 +184,48 @@ class EapiSearchSourceTest {
         assertTrue(body.contains("message="))
         assertTrue(body.contains("page=1"))
         assertTrue(body.contains("limit=20"))
+    }
+
+    @Test
+    fun `filters ride on the form with bracket list encoding`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(successJson))
+
+        createSource().search(
+            "三体",
+            1,
+            SearchFilters(
+                language = "chinese",
+                extension = "epub",
+                order = "year",
+                yearFrom = 2000,
+                yearTo = 2020,
+                exact = true,
+            ),
+        )
+
+        val body = server.takeRequest(5, TimeUnit.SECONDS)?.body?.readUtf8() ?: ""
+        // 列表字段必须是 PHP 括号重复项（裸 key 会被服务端静默丢弃，
+        // Flutter 版 2026-11-12 设备实测的教训）。
+        assertTrue(body.contains("languages%5B%5D=chinese") || body.contains("languages[]=chinese"))
+        assertTrue(body.contains("extensions%5B%5D=epub") || body.contains("extensions[]=epub"))
+        assertTrue(body.contains("order=year"))
+        assertTrue(body.contains("yearFrom=2000"))
+        assertTrue(body.contains("yearTo=2020"))
+        assertTrue(body.contains("e=1"))
+    }
+
+    @Test
+    fun `default filters send no filter fields`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(successJson))
+
+        createSource().search("三体", 1, SearchFilters())
+
+        val body = server.takeRequest(5, TimeUnit.SECONDS)?.body?.readUtf8() ?: ""
+        assertFalse(body.contains("languages"))
+        assertFalse(body.contains("extensions"))
+        assertFalse(body.contains("order"))
+        assertFalse(body.contains("yearFrom"))
+        // 注意 "page=1" 里也含子串 e=1，必须整字段断言。
+        assertFalse(body.contains("&e=1"))
     }
 }

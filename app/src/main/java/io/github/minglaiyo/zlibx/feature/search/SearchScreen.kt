@@ -22,7 +22,10 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -38,6 +41,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -45,21 +51,25 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.SubcomposeAsyncImage
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
+import io.github.minglaiyo.zlibx.core.ui.CoverUrl
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import io.github.minglaiyo.zlibx.feature.search.ui.SearchStatus
 import io.github.minglaiyo.zlibx.feature.search.ui.SearchUiState
 import io.github.minglaiyo.zlibx.feature.search.ui.SearchViewModel
 
 /**
- * 搜索页：输入框 + 三源切换器 + 结果列表。
- * 封面是占位格（只显示格式），阶段 2 不接 Coil；封面 URL 已在
- * 模型里，详情/封面加载是后续阶段的事。
+ * 搜索页：输入框（+高级搜索筛选入口）+ 三源切换器 + 结果列表。
+ * 封面用 Coil 加载（eapi covers CDN 按展示宽度换档位），加载中/
+ * 失败回落格式占位格。高级搜索（语言/格式/排序/年份/精确匹配）
+ * 只对 Z-Library 源生效。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -80,6 +90,7 @@ fun SearchScreen(
         onClearHistory = viewModel::clearHistory,
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
+        onApplyFilters = viewModel::applyFilters,
         onBookClick = onBookClick,
         modifier = modifier,
     )
@@ -98,18 +109,25 @@ fun SearchContent(
     onClearHistory: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
+    onApplyFilters: (SearchFilters) -> Unit = {},
     onBookClick: (SearchBook) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var showFilterSheet by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         OutlinedTextField(
             value = state.query,
             onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.weight(1f),
             placeholder = { Text(stringResource(R.string.search_hint)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
@@ -123,6 +141,21 @@ fun SearchContent(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         )
+        BadgedBox(
+            badge = {
+                if (state.filters.activeCount > 0) {
+                    Badge { Text(state.filters.activeCount.toString()) }
+                }
+            },
+        ) {
+            IconButton(
+                onClick = { showFilterSheet = true },
+                enabled = state.source == SearchSource.ZLIBRARY,
+            ) {
+                Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.search_filter_open))
+            }
+        }
+        }
         Spacer(Modifier.height(12.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             SearchSource.entries.forEachIndexed { index, source ->
@@ -173,6 +206,16 @@ fun SearchContent(
                 onRetry = onRetry,
             )
         }
+    }
+    if (showFilterSheet) {
+        SearchFilterSheet(
+            current = state.filters,
+            onApply = {
+                onApplyFilters(it)
+                showFilterSheet = false
+            },
+            onDismiss = { showFilterSheet = false },
+        )
     }
 }
 
@@ -295,16 +338,46 @@ private fun BookRow(book: SearchBook, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // 封面：eapi 源给的是 covers CDN 原图链接，按 72dp 高换到
+        // 200 档（DPR 3 也不糊）；Anna/LibGen 的外链原样加载。加载
+        // 中/失败回落到格式占位格。
+        val coverModel = CoverUrl.atWidth(book.coverUrl, 200)
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             shape = MaterialTheme.shapes.small,
             modifier = Modifier.size(width = 48.dp, height = 72.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = book.format?.uppercase() ?: "—",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (coverModel == null) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = book.format?.uppercase() ?: "—",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                SubcomposeAsyncImage(
+                    model = coverModel,
+                    contentDescription = null,
+                    modifier = Modifier.size(width = 48.dp, height = 72.dp),
+                    loading = {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = book.format?.uppercase() ?: "—",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    error = {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = book.format?.uppercase() ?: "—",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
                 )
             }
         }

@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.search.ui
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 
 data class SearchUiState(
@@ -10,6 +11,7 @@ data class SearchUiState(
     val status: SearchStatus = SearchStatus.Idle,
     val recentSearches: List<String> = emptyList(),
     val isLoadingMore: Boolean = false,
+    val filters: SearchFilters = SearchFilters(),
 )
 
 sealed interface SearchStatus {
