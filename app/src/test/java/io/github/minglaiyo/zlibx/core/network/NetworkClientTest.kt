@@ -72,7 +72,7 @@ class NetworkClientTest {
 
     private fun createClient(
         readTimeoutMillis: Long = 2_000,
-        cookieJar: InMemoryCookieJar = InMemoryCookieJar(),
+        cookieJar: InMemoryCookieJar = InMemoryCookieJar(io.github.minglaiyo.zlibx.core.auth.SessionTestEnv.newManager()),
     ): NetworkClient {
         val okHttpClient: OkHttpClient = OkHttpClientFactory.create(
             cookieJar = cookieJar,
@@ -231,7 +231,7 @@ class NetworkClientTest {
 
     @Test
     fun `logs contain no Cookie or token even when cookies flow`() = runTest {
-        val jar = InMemoryCookieJar()
+        val jar = InMemoryCookieJar(io.github.minglaiyo.zlibx.core.auth.SessionTestEnv.newManager())
         jar.saveFromResponse(
             server1.url("/"),
             listOf(

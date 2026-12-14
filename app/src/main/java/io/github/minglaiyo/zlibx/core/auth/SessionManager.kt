@@ -70,18 +70,40 @@ class SessionManager @Inject constructor(
 
     /**
      * 探针：返回会话注入判定现场的单行摘要（不出敏感凭据）。
-     * `sess=none|invalid|uid=后4位`、`base=当前线路域`、`req=请求域`。
-     * 仅在 cookieHeaderFor 返回 null 时由拦截器附加，随 403 错误信息
-     * 回显到 UI，用于区分「没登录」「凭据残缺」「域名不匹配」三种情况。
+     * `sess=none|invalid|uid=后4位`、`base=当前线路域`、`req=请求域`、
+     * `inject=0|1`（拦截器是否实际注入了会话 Cookie）。随非 2xx 错误
+     * 信息回显 UI：inject=1 而服务端仍说没收到 → 会话头被桥接层用
+     * jar 的 Cookie 覆盖（已修：jar 会话感知）或域名/凭据问题。
      */
-    fun probeState(url: HttpUrl): String {
+    fun probeState(url: HttpUrl, injected: Boolean = false): String {
         val session = snapshot
         val sess = when {
             session == null -> "none"
             !session.isValid -> "invalid"
             else -> "uid=${session.userId.takeLast(4)}"
         }
-        return "sess=$sess;base=${currentBaseHost ?: "?"};req=${url.host}"
+        return "sess=$sess;base=${currentBaseHost ?: "?"};req=${url.host};inject=${if (injected) 1 else 0}"
+    }
+
+    /**
+     * 会话快照转成 CookieJar 可直接返回的 remix Cookie 对（当前线路同域
+     * 且会话有效时非空）。CookieJar 是 OkHttp 桥接层发送 Cookie 的唯一
+     * 通道：桥接层在 jar 非空时会**覆盖**应用拦截器手工设置的 Cookie 头
+     * （okhttp 4.12 BridgeInterceptor 无判空），所以会话必须走 jar。
+     */
+    fun sessionCookiesFor(url: HttpUrl): List<okhttp3.Cookie>? {
+        if (cookieHeaderFor(url) == null) return null
+        val userId = snapshot?.userId.orEmpty()
+        val userKey = snapshot?.userKey.orEmpty()
+        val domain = url.host
+        return listOf(
+            okhttp3.Cookie.Builder()
+                .name("remix_userid").value(userId)
+                .domain(domain).hostOnlyDomain(domain).path("/").build(),
+            okhttp3.Cookie.Builder()
+                .name("remix_userkey").value(userKey)
+                .domain(domain).hostOnlyDomain(domain).path("/").build(),
+        )
     }
 
     /** 登录成功后写内存快照并落盘；传 null 即登出。 */

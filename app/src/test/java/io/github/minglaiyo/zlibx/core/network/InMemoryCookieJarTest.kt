@@ -8,7 +8,7 @@ import org.junit.Test
 
 class InMemoryCookieJarTest {
 
-    private val jar = InMemoryCookieJar()
+    private val jar = InMemoryCookieJar(io.github.minglaiyo.zlibx.core.auth.SessionTestEnv.newManager())
 
     private fun cookie(
         name: String = "session",
@@ -105,5 +105,56 @@ class InMemoryCookieJarTest {
         jar.clear()
 
         assertTrue(jar.loadForRequest("https://example.com/".toHttpUrl()).isEmpty())
+    }
+
+    @Test
+    fun `session snapshot rides through even when jar holds foreign cookies`() {
+        // 复刻设备故障现场：jar 只剩登录页/CDN 的外来 Cookie（进程重启后
+        // remix 丢失），桥接层会拿这些覆盖应用拦截器的会话头。修复后 jar
+        // 以会话快照为权威补发 remix_*。
+        val env = io.github.minglaiyo.zlibx.core.auth.SessionTestEnv
+        val base = "https://bookroom.lifestyle"
+        val manager = env.newManager(base)
+        val sessionJar = InMemoryCookieJar(manager)
+        sessionJar.saveFromResponse(
+            "$base/".toHttpUrl(),
+            listOf(cookie(name = "cf_clearance", value = "wall", domain = "bookroom.lifestyle")),
+        )
+        kotlinx.coroutines.runBlocking {
+            manager.update(io.github.minglaiyo.zlibx.core.auth.SessionSnapshot(userId = "42", userKey = "k9"))
+        }
+
+        val loaded = sessionJar.loadForRequest("$base/eapi/user/book/saved".toHttpUrl())
+
+        assertEquals(
+            listOf("42", "k9"),
+            loaded.filter { it.name.startsWith("remix_") }.map { it.value },
+        )
+        assertEquals("wall", loaded.first { it.name == "cf_clearance" }.value)
+    }
+
+    @Test
+    fun `stale remix cookies in jar are shadowed by snapshot`() {
+        val env = io.github.minglaiyo.zlibx.core.auth.SessionTestEnv
+        val base = "https://bookroom.lifestyle"
+        val manager = env.newManager(base)
+        val sessionJar = InMemoryCookieJar(manager)
+        sessionJar.saveFromResponse(
+            "$base/".toHttpUrl(),
+            listOf(
+                cookie(name = "remix_userid", value = "old"),
+                cookie(name = "remix_userkey", value = "oldkey"),
+            ),
+        )
+        kotlinx.coroutines.runBlocking {
+            manager.update(io.github.minglaiyo.zlibx.core.auth.SessionSnapshot(userId = "42", userKey = "k9"))
+        }
+
+        val loaded = sessionJar.loadForRequest("$base/eapi/user/profile".toHttpUrl())
+
+        assertEquals(
+            listOf("42", "k9"),
+            loaded.filter { it.name.startsWith("remix_") }.map { it.value },
+        )
     }
 }

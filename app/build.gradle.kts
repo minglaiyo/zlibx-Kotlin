@@ -14,8 +14,8 @@ android {
         applicationId = "io.github.minglaiyo.zlibx"
         minSdk = 33
         targetSdk = 37
-        versionCode = 18
-        versionName = "0.12.2"
+        versionCode = 19
+        versionName = "0.12.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
