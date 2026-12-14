@@ -1,5 +1,6 @@
 package io.github.minglaiyo.zlibx.feature.detail.ui
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -36,6 +37,12 @@ sealed interface DetailStatus {
     data class Failure(val error: AppError? = null) : DetailStatus
 }
 
+/** 心形切换的一次性反馈：文案资源 + 服务端原文（诊断用探针）。 */
+data class DetailMessage(
+    @StringRes val res: Int,
+    val serverMessage: String? = null,
+)
+
 /**
  * 详情 ViewModel。导航参数：`id` 必填，`hash` 必填（搜索行已有）。
  * 首次进入自动加载；失败可重试。
@@ -64,12 +71,18 @@ class DetailViewModel @Inject constructor(
     private val _status = MutableStateFlow<DetailStatus>(DetailStatus.Loading)
     val status: StateFlow<DetailStatus> = _status.asStateFlow()
 
-    private val _favoriteMessage = MutableStateFlow<Int?>(null)
-    val favoriteMessage: StateFlow<Int?> = _favoriteMessage.asStateFlow()
+    private val _favoriteMessage = MutableStateFlow<DetailMessage?>(null)
+    val favoriteMessage: StateFlow<DetailMessage?> = _favoriteMessage.asStateFlow()
 
     /** UI 消费完 snackbar 后调用，允许同一条消息再次触发。 */
     fun consumeFavoriteMessage() {
         _favoriteMessage.value = null
+    }
+
+    private fun serverMessageOf(error: AppError): String? = when (error) {
+        is AppError.Network -> error.message
+        is AppError.Auth -> error.message
+        else -> null
     }
 
     val downloadState: StateFlow<DownloadEntity?> = downloadDao.observeByBookId(bookId)
@@ -124,7 +137,7 @@ class DetailViewModel @Inject constructor(
     fun toggleFavorite() {
         val session = sessionManager.current()
         if (session == null) {
-            _favoriteMessage.value = R.string.detail_favorite_need_login
+            _favoriteMessage.value = DetailMessage(R.string.detail_favorite_need_login)
             return
         }
         val userId = session.userId
@@ -135,18 +148,24 @@ class DetailViewModel @Inject constructor(
                 val result = favoritesRepository.save(bookId)
                 if (result is AppResult.Failure) {
                     favoritesLocalStore.remove(userId, bookId)
-                    _favoriteMessage.value = R.string.detail_favorite_failed
+                    _favoriteMessage.value = DetailMessage(
+                        R.string.detail_favorite_failed,
+                        serverMessageOf(result.error),
+                    )
                 } else {
-                    _favoriteMessage.value = R.string.detail_favorite_added
+                    _favoriteMessage.value = DetailMessage(R.string.detail_favorite_added)
                 }
             } else {
                 favoritesLocalStore.remove(userId, bookId)
                 val result = favoritesRepository.unsave(bookId)
                 if (result is AppResult.Failure) {
                     favoritesLocalStore.add(userId, bookId)
-                    _favoriteMessage.value = R.string.detail_favorite_failed
+                    _favoriteMessage.value = DetailMessage(
+                        R.string.detail_favorite_failed,
+                        serverMessageOf(result.error),
+                    )
                 } else {
-                    _favoriteMessage.value = R.string.detail_favorite_removed
+                    _favoriteMessage.value = DetailMessage(R.string.detail_favorite_removed)
                 }
             }
         }

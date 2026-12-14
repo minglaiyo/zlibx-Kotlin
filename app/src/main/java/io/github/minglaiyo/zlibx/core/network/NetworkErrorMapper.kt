@@ -15,8 +15,29 @@ import okhttp3.Response
  */
 object NetworkErrorMapper {
 
-    /** 非 2xx 响应 → AppError。 */
-    fun fromResponse(response: Response): AppError = AppErrors.fromHttp(response.code)
+    /** 非 2xx 响应 → AppError。[errorBody] 是状态码非 2xx 时的响应体
+     *  （截断后的原文）：eapi 的拒绝（403 + `{"success":0,"error":...}`）
+     *  语义全在 body 里，状态码只有一半信息——把它解析出来挂在
+     *  [AppError.Network.message] / [AppError.Auth.message] 上，UI 与
+     *  诊断才有服务端原文可看。 */
+    fun fromResponse(response: Response, errorBody: String? = null): AppError {
+        val base = AppErrors.fromHttp(response.code)
+        val serverMessage = serverErrorMessage(errorBody) ?: return base
+        return when (base) {
+            is AppError.Auth -> base.copy(message = serverMessage)
+            is AppError.Network -> base.copy(message = serverMessage)
+            else -> base
+        }
+    }
+
+    /** JSON 错误体里剥 `error` / `message` 字段；非 JSON/空体返回 null。 */
+    fun serverErrorMessage(body: String?): String? {
+        val raw = body?.trim().takeUnless { it.isNullOrEmpty() } ?: return null
+        val json = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: return null
+        return listOf("error", "message").firstNotNullOfOrNull { key ->
+            (json.opt(key) as? String)?.takeIf { it.isNotBlank() }
+        }
+    }
 
     /** 传输异常 → AppError。 */
     fun fromThrowable(t: Throwable): AppError = AppErrors.fromThrowable(t)

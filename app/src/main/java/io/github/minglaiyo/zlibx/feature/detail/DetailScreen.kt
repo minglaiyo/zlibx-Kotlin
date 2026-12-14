@@ -107,8 +107,18 @@ fun DetailScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     // 收藏反馈文案在组合态解析（避免 LocalContext 读资源的 lint 错误）。
+    // 失败时把服务端原文一并带上（探针：区分 Please login / Invalid
+    // credentials / 其他拒绝原因）。
     val favoriteMessageRes by viewModel.favoriteMessage.collectAsStateWithLifecycle()
-    val favoriteMessage = favoriteMessageRes?.let { stringResource(it) }
+    val favoriteMessage = favoriteMessageRes?.let { m ->
+        buildString {
+            append(stringResource(m.res))
+            if (!m.serverMessage.isNullOrBlank()) {
+                append("：")
+                append(m.serverMessage)
+            }
+        }
+    }
     LaunchedEffect(favoriteMessage) {
         val message = favoriteMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
