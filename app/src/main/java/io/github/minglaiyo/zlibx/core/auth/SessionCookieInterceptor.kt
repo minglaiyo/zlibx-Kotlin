@@ -28,21 +28,17 @@ class SessionCookieInterceptor @Inject constructor(
             return chain.proceed(request)
         }
         val cookie = sessionManager.cookieHeaderFor(request.url)
-        if (cookie == null) {
-            // 探针：本该带会话的 eapi 请求没注入 Cookie 时，把注入判定的
-            // 现场（有无会话/线路域/请求域）打到标记头里；服务端会忽略
-            // 未知头，NetworkErrorMapper 在非 2xx 时读出来拼进错误信息，
-            // 设备上就能直接看到「为什么没带上 Cookie」。
-            val probe = if (request.url.encodedPath.startsWith("/eapi/")) {
-                sessionManager.probeState(request.url)
-            } else {
-                null
-            }
-            val builder = request.newBuilder()
-            if (probe != null) builder.header(HEADER_PROBE, probe)
-            return chain.proceed(builder.build())
+        val probe = if (request.url.encodedPath.startsWith("/eapi/")) {
+            // 探针：无条件记录会话注入判定现场（注入与否都打标），随
+            // 非 2xx 错误信息回显 UI。服务端会忽略未知头。
+            sessionManager.probeState(request.url, injected = cookie != null)
+        } else {
+            null
         }
-        return chain.proceed(request.newBuilder().header("Cookie", cookie).build())
+        val builder = request.newBuilder()
+        if (probe != null) builder.header(HEADER_PROBE, probe)
+        if (cookie != null) builder.header("Cookie", cookie)
+        return chain.proceed(builder.build())
     }
 
     companion object {

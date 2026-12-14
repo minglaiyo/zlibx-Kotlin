@@ -72,7 +72,10 @@ class SessionCookieInterceptorTest {
 
         val recorded = server.takeRequest(5, TimeUnit.SECONDS)
         assertEquals("remix_userid=12345; remix_userkey=abc", recorded?.getHeader("Cookie"))
-        assertNull(recorded?.getHeader(SessionCookieInterceptor.HEADER_PROBE))
+        assertTrue(
+            recorded?.getHeader(SessionCookieInterceptor.HEADER_PROBE).orEmpty()
+                .endsWith(";inject=1"),
+        )
     }
 
     @Test
