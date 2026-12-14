@@ -68,6 +68,22 @@ class SessionManager @Inject constructor(
         return "remix_userid=${session.userId}; remix_userkey=${session.userKey}"
     }
 
+    /**
+     * 探针：返回会话注入判定现场的单行摘要（不出敏感凭据）。
+     * `sess=none|invalid|uid=后4位`、`base=当前线路域`、`req=请求域`。
+     * 仅在 cookieHeaderFor 返回 null 时由拦截器附加，随 403 错误信息
+     * 回显到 UI，用于区分「没登录」「凭据残缺」「域名不匹配」三种情况。
+     */
+    fun probeState(url: HttpUrl): String {
+        val session = snapshot
+        val sess = when {
+            session == null -> "none"
+            !session.isValid -> "invalid"
+            else -> "uid=${session.userId.takeLast(4)}"
+        }
+        return "sess=$sess;base=${currentBaseHost ?: "?"};req=${url.host}"
+    }
+
     /** 登录成功后写内存快照并落盘；传 null 即登出。 */
     suspend fun update(session: SessionSnapshot?) {
         snapshot = session?.takeIf { it.isValid }

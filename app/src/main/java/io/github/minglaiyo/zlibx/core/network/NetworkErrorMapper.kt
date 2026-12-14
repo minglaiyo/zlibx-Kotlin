@@ -22,10 +22,16 @@ object NetworkErrorMapper {
      *  诊断才有服务端原文可看。 */
     fun fromResponse(response: Response, errorBody: String? = null): AppError {
         val base = AppErrors.fromHttp(response.code)
-        val serverMessage = serverErrorMessage(errorBody) ?: return base
+        val serverMessage = serverErrorMessage(errorBody)
+        // 探针：会话 Cookie 未注入时的判定现场（sess/base/req），
+        // 与服务端原文一起回显，区分「没登录」「凭据残缺」「域名不匹配」。
+        val probe = response.header(io.github.minglaiyo.zlibx.core.auth.SessionCookieInterceptor.HEADER_PROBE)
+        val combined = listOfNotNull(serverMessage, probe?.let { "[$it]" })
+            .joinToString(" ")
+            .ifEmpty { return base }
         return when (base) {
-            is AppError.Auth -> base.copy(message = serverMessage)
-            is AppError.Network -> base.copy(message = serverMessage)
+            is AppError.Auth -> base.copy(message = combined)
+            is AppError.Network -> base.copy(message = combined)
             else -> base
         }
     }
