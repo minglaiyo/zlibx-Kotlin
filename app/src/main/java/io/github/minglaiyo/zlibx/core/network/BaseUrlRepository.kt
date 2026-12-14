@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -24,11 +25,27 @@ interface BaseUrlRepository {
     val baseUrl: Flow<String>
 
     /**
+     * 用户是否手动固定了线路（对齐 Flutter 版的自定义线路）：固定后
+     * 故障转移不再自动换线——用户手动选的线路即使慢也尊重，出问题时
+     * 由用户自己解除。默认 false；fake/单测可忽略。
+     */
+    val pinned: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(false)
+
+    /**
      * 校验并保存新的 baseUrl。
      * @throws IllegalArgumentException 输入不是合法的 https URL（消息不含原始输入，
      * 避免把可能带 userinfo 的字符串写进异常/日志）。
      */
     suspend fun setBaseUrl(url: String)
+
+    /** 设为用户固定线路：保存 baseUrl 并置 pinned（默认实现只存不固定）。 */
+    suspend fun pinBaseUrl(url: String) {
+        setBaseUrl(url)
+    }
+
+    /** 解除固定，回到自动故障转移。 */
+    suspend fun unpin() {}
 }
 
 object BaseUrls {
@@ -120,6 +137,12 @@ class DataStoreBaseUrlRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) : BaseUrlRepository {
 
+    override val pinned: Flow<Boolean> = dataStore.data
+        .catch { throwable ->
+            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
+        }
+        .map { prefs -> prefs[Keys.PINNED] ?: false }
+
     override val baseUrl: Flow<String> = dataStore.data
         .catch { throwable ->
             // 读取失败按默认值继续；写失败仍会向上抛。
@@ -133,7 +156,21 @@ class DataStoreBaseUrlRepository @Inject constructor(
         dataStore.edit { it[Keys.BASE_URL] = normalized }
     }
 
+    override suspend fun pinBaseUrl(url: String) {
+        val normalized = BaseUrls.normalize(url)
+            ?: throw IllegalArgumentException("baseUrl must be a valid https URL")
+        dataStore.edit { prefs ->
+            prefs[Keys.BASE_URL] = normalized
+            prefs[Keys.PINNED] = true
+        }
+    }
+
+    override suspend fun unpin() {
+        dataStore.edit { prefs -> prefs[Keys.PINNED] = false }
+    }
+
     private object Keys {
         val BASE_URL = stringPreferencesKey("base_url")
+        val PINNED = booleanPreferencesKey("base_url_pinned")
     }
 }

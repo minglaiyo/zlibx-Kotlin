@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,11 +59,13 @@ fun SettingsScreen(
     val blockedKeywords by viewModel.blockedKeywords.collectAsStateWithLifecycle()
     val session by viewModel.session.collectAsStateWithLifecycle()
     val authUi by viewModel.authUi.collectAsStateWithLifecycle()
+    val mirrorUi by viewModel.mirrorUi.collectAsStateWithLifecycle()
     SettingsContent(
         settings = settings,
         blockedKeywords = blockedKeywords,
         session = session,
         authUi = authUi,
+        mirrorUi = mirrorUi,
         onThemeModeChange = viewModel::setThemeMode,
         onDynamicColorChange = viewModel::setDynamicColor,
         onWifiOnlyChange = viewModel::setWifiOnlyDownloads,
@@ -70,6 +73,9 @@ fun SettingsScreen(
         onRemoveBlockedKeyword = viewModel::removeBlockedKeyword,
         onLogin = viewModel::login,
         onLogout = viewModel::logout,
+        onImportCookie = viewModel::importCookie,
+        onPinMirror = viewModel::pinMirror,
+        onUnpinMirror = viewModel::unpinMirror,
         onOpenDiagnostics = onOpenDiagnostics,
         modifier = modifier,
     )
@@ -82,6 +88,7 @@ fun SettingsContent(
     blockedKeywords: List<String>,
     session: io.github.minglaiyo.zlibx.core.auth.SessionSnapshot?,
     authUi: io.github.minglaiyo.zlibx.feature.settings.AuthUiState,
+    mirrorUi: io.github.minglaiyo.zlibx.feature.settings.MirrorUiState,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
@@ -89,6 +96,9 @@ fun SettingsContent(
     onRemoveBlockedKeyword: (String) -> Unit,
     onLogin: (String, String) -> Unit,
     onLogout: () -> Unit,
+    onImportCookie: (String) -> Unit = {},
+    onPinMirror: (String) -> Unit = {},
+    onUnpinMirror: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -109,6 +119,14 @@ fun SettingsContent(
             authUi = authUi,
             onLogin = onLogin,
             onLogout = onLogout,
+            onImportCookie = onImportCookie,
+        )
+        Spacer(Modifier.height(24.dp))
+
+        MirrorSection(
+            mirrorUi = mirrorUi,
+            onPin = onPinMirror,
+            onUnpin = onUnpinMirror,
         )
         Spacer(Modifier.height(24.dp))
 
@@ -268,6 +286,7 @@ private fun AccountSection(
     authUi: io.github.minglaiyo.zlibx.feature.settings.AuthUiState,
     onLogin: (String, String) -> Unit,
     onLogout: () -> Unit,
+    onImportCookie: (String) -> Unit = {},
 ) {
     SectionTitle(stringResource(R.string.settings_account))
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -349,6 +368,101 @@ private fun AccountSection(
                             else R.string.settings_account_login,
                         ),
                     )
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.settings_account_cookie_title),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                var cookieText by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = cookieText,
+                    onValueChange = { cookieText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.settings_account_cookie_hint)) },
+                    minLines = 2,
+                    enabled = !authUi.loggingIn,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        onImportCookie(cookieText)
+                        cookieText = ""
+                    },
+                    enabled = !authUi.loggingIn && cookieText.isNotBlank(),
+                ) {
+                    Text(
+                        stringResource(
+                            if (authUi.loggingIn) R.string.settings_account_cookie_importing
+                            else R.string.settings_account_cookie_import,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 线路区块：显示当前域名与固定态，支持手动固定 / 恢复自动。 */
+@Composable
+private fun MirrorSection(
+    mirrorUi: io.github.minglaiyo.zlibx.feature.settings.MirrorUiState,
+    onPin: (String) -> Unit,
+    onUnpin: () -> Unit,
+) {
+    SectionTitle(stringResource(R.string.settings_mirror_title))
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            val host = mirrorUi.baseUrl
+                .removePrefix("https://")
+                .substringBefore('/')
+            Text(
+                text = stringResource(R.string.settings_mirror_current, host),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = stringResource(
+                    if (mirrorUi.pinned) R.string.settings_mirror_pinned
+                    else R.string.settings_mirror_auto,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            var input by remember { mutableStateOf("") }
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.settings_mirror_hint)) },
+                singleLine = true,
+            )
+            if (mirrorUi.invalid) {
+                Text(
+                    text = stringResource(R.string.settings_mirror_invalid),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = {
+                        onPin(input)
+                        input = ""
+                    },
+                    enabled = input.isNotBlank(),
+                ) {
+                    Text(stringResource(R.string.settings_mirror_set))
+                }
+                if (mirrorUi.pinned) {
+                    OutlinedButton(onClick = onUnpin) {
+                        Text(stringResource(R.string.settings_mirror_unpin))
+                    }
                 }
             }
         }
