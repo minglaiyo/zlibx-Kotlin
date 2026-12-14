@@ -53,10 +53,10 @@ class AuthRepositoryTest {
         override suspend fun setBaseUrl(url: String) {}
     }
 
-    private fun build(): Pair<AuthRepository, FakeSessionStore> {
+    private fun build(): Triple<AuthRepository, FakeSessionStore, SessionManager> {
         val store = FakeSessionStore()
         val manager = SessionManager(store, FakeBaseUrlRepository(base()))
-        return AuthRepository(OkHttpClient(), manager, FakeBaseUrlRepository(base())) to store
+        return Triple(AuthRepository(OkHttpClient(), manager, FakeBaseUrlRepository(base())), store, manager)
     }
 
     // ---- SessionExtractor ----
@@ -105,7 +105,7 @@ class AuthRepositoryTest {
 
     @Test
     fun `eapi login with user object stores the session`() = runBlocking {
-        val (repo, store) = build()
+        val (repo, store, manager) = build()
         server.enqueue(
             MockResponse()
                 .setHeader("Content-Type", "application/json")
@@ -156,7 +156,7 @@ class AuthRepositoryTest {
 
     @Test
     fun `login without user object fills profile`() = runBlocking {
-        val (repo, store) = build()
+        val (repo, store, manager) = build()
         server.enqueue(
             MockResponse()
                 .setHeader("Content-Type", "application/json")
@@ -179,13 +179,62 @@ class AuthRepositoryTest {
         assertEquals("7", store.flow.value?.userId)
     }
 
+    // ---- revalidate（会话复验） ----
+
+    @Test
+    fun `revalidate with no session is a no-op`() = runBlocking {
+        val (repo, store, manager) = build()
+        assertEquals(
+            io.github.minglaiyo.zlibx.feature.auth.AuthRepository.Revalidation.NoSession,
+            repo.revalidate(),
+        )
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `revalidate refreshes quota when profile is ok`() = runBlocking {
+        val (repo, store, manager) = build()
+        manager.update(SessionSnapshot(userId = "5", userKey = "key5", downloadsLeft = null))
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"success":1,"user":{"id":"5","email":"a@b.c","downloadsLeft":7}}"""),
+        )
+        val result = repo.revalidate()
+        val refreshed = result
+            as io.github.minglaiyo.zlibx.feature.auth.AuthRepository.Revalidation.Refreshed
+        assertEquals(7, refreshed.snapshot.downloadsLeft)
+        assertEquals(7, store.flow.value?.downloadsLeft)
+        assertEquals("/eapi/user/profile", server.takeRequest().path)
+    }
+
+    @Test
+    fun `revalidate clears session when server rejects`() = runBlocking {
+        val (repo, store, manager) = build()
+        manager.update(SessionSnapshot(userId = "5", userKey = "stale"))
+        server.enqueue(MockResponse().setResponseCode(401).setBody("unauthorized"))
+        val result = repo.revalidate()
+        assertTrue(result is io.github.minglaiyo.zlibx.feature.auth.AuthRepository.Revalidation.Expired)
+        assertNull(store.flow.value)
+    }
+
+    @Test
+    fun `revalidate keeps session on transport failure`() = runBlocking {
+        val (repo, store, manager) = build()
+        manager.update(SessionSnapshot(userId = "5", userKey = "key5"))
+        server.shutdown()
+        val result = repo.revalidate()
+        assertTrue(result is io.github.minglaiyo.zlibx.feature.auth.AuthRepository.Revalidation.Failed)
+        assertEquals("5", store.flow.value?.userId)
+    }
+
     // ---- SessionCookieInterceptor ----
 
     @Test
     fun `session cookie rides on same-host requests only`() = runBlocking {
         val store = FakeSessionStore()
-        store.save(SessionSnapshot(userId = "42", userKey = "key42"))
         val manager = SessionManager(store, FakeBaseUrlRepository(base()))
+        manager.update(SessionSnapshot(userId = "42", userKey = "key42"))
         val client = OkHttpClient.Builder()
             .addInterceptor(SessionCookieInterceptor(manager))
             .build()
@@ -210,8 +259,8 @@ class AuthRepositoryTest {
     @Test
     fun `no-session marker skips cookie injection`() = runBlocking {
         val store = FakeSessionStore()
-        store.save(SessionSnapshot(userId = "42", userKey = "key42"))
         val manager = SessionManager(store, FakeBaseUrlRepository(base()))
+        manager.update(SessionSnapshot(userId = "42", userKey = "key42"))
         val client = OkHttpClient.Builder()
             .addInterceptor(SessionCookieInterceptor(manager))
             .build()

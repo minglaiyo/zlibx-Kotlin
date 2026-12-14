@@ -44,6 +44,8 @@ class DownloadService : Service() {
     @Inject lateinit var downloader: ResumableDownloader
     @Inject lateinit var publisher: MediaStorePublisher
     @Inject lateinit var baseUrlRepository: io.github.minglaiyo.zlibx.core.network.BaseUrlRepository
+    @Inject lateinit var sessionManager: io.github.minglaiyo.zlibx.core.auth.SessionManager
+    @Inject lateinit var authRepository: io.github.minglaiyo.zlibx.feature.auth.AuthRepository
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var processingJob: Job? = null
@@ -77,16 +79,51 @@ class DownloadService : Service() {
         stopSelf()
     }
 
+    private suspend fun resolveLink(item: DownloadEntity): DownloadLinkResolver.Resolution {
+        val baseUrl = baseUrlRepository.baseUrl.first()
+        return when (val r = linkResolver.resolve(baseUrl, item.bookId, item.hash)) {
+            is io.github.minglaiyo.zlibx.core.common.AppResult.Success -> r.value
+            is io.github.minglaiyo.zlibx.core.common.AppResult.Failure -> throw DownloadFailure(r.error)
+        }
+    }
+
+    /**
+     * 带会话恢复的链接解析：已有会话但服务端拒绝（401/403，如账号在
+     * 别处重登导致 remix_userkey 失效）时，先复验会话再重试一次解析；
+     * 复验确认过期则清空会话并给明确文案，其余错误原样上报。
+     */
+    private suspend fun resolveWithSessionRecovery(item: DownloadEntity): DownloadLinkResolver.Resolution {
+        return try {
+            resolveLink(item)
+        } catch (e: DownloadFailure) {
+            val err = e.error
+            val authRejected = err is io.github.minglaiyo.zlibx.core.common.AppError.Network &&
+                (err.httpCode == 401 || err.httpCode == 403) &&
+                sessionManager.current() != null
+            if (!authRejected) throw e
+            when (val re = authRepository.revalidate()) {
+                is io.github.minglaiyo.zlibx.feature.auth.AuthRepository.Revalidation.Refreshed ->
+                    resolveLink(item)
+                is io.github.minglaiyo.zlibx.feature.auth.AuthRepository.Revalidation.Expired ->
+                    throw DownloadFailure(
+                        io.github.minglaiyo.zlibx.core.common.AppError.Network(
+                            io.github.minglaiyo.zlibx.core.common.NetworkKind.CLIENT,
+                            httpCode = 403,
+                            message = "登录会话已过期，请到「设置 → 账号」重新登录",
+                        ),
+                    )
+                is io.github.minglaiyo.zlibx.feature.auth.AuthRepository.Revalidation.Failed ->
+                    throw DownloadFailure(re.error)
+                else -> throw e
+            }
+        }
+    }
+
     private suspend fun processOne(item: DownloadEntity) {
         dao.setState(item.id, DownloadEntity.STATE_RUNNING, System.currentTimeMillis())
         try {
-            // 解析下载链接（envelope / 端点即文件 / 拒绝原因）。
-            val baseUrl = baseUrlRepository.baseUrl.first()
-            val resolution = when (val r = linkResolver.resolve(baseUrl, item.bookId, item.hash)) {
-                is io.github.minglaiyo.zlibx.core.common.AppResult.Success -> r.value
-                is io.github.minglaiyo.zlibx.core.common.AppResult.Failure ->
-                    throw DownloadFailure(r.error)
-            }
+            // 解析下载链接（envelope / 端点即文件 / 拒绝原因），带会话恢复。
+            val resolution = resolveWithSessionRecovery(item)
             val url = when (resolution) {
                 is DownloadLinkResolver.Resolution.EndpointIsFile -> resolution.url
                 is DownloadLinkResolver.Resolution.Link -> resolution.url
