@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.userFacingText
 import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistDetailRepository
+import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistRepository
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,16 +22,24 @@ data class BooklistDetailUiState(
     val books: List<SearchBook> = emptyList(),
     val hasMore: Boolean = false,
     val error: String? = null,
+    /** 一次性提示（移除书成功/失败明文），仅 mine 模式出现。 */
+    val message: String? = null,
+    /** 正在移除的书 id。 */
+    val busyBookIds: Set<String> = emptySet(),
 )
 
 @HiltViewModel
 class BooklistDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: BooklistDetailRepository,
+    private val membershipRepository: BooklistRepository,
 ) : ViewModel() {
     private val booklistId: String = savedStateHandle.get<String>(ARG_ID).orEmpty()
     private val url: String = savedStateHandle.get<String>(ARG_URL).orEmpty()
     val title: String = savedStateHandle.get<String>(ARG_TITLE).orEmpty()
+
+    /** 从"我的书单"进入时为 true：允许把书移出书单。 */
+    val mine: Boolean = savedStateHandle.get<String>(ARG_MINE) == "true"
 
     private val _uiState = MutableStateFlow(BooklistDetailUiState())
     val uiState: StateFlow<BooklistDetailUiState> = _uiState.asStateFlow()
@@ -83,6 +93,62 @@ class BooklistDetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 把一本书移出本（自己的）书单。entryId 不能用 book id：先查
+     * `/papi/booklist/current-user/{bookId}` 拿到 (book, list) 的成员行 id，
+     * 再调 remove-book —— 直接发 book id 服务端会回通用 500（原版
+     * getReadlistBookId 注释里的实测结论）。
+     */
+    fun removeBook(book: SearchBook) {
+        if (!mine) return
+        val bookId = book.id
+        if (bookId.isBlank() || bookId in _uiState.value.busyBookIds) return
+        _uiState.value = _uiState.value.copy(busyBookIds = _uiState.value.busyBookIds + bookId)
+        viewModelScope.launch {
+            val entryId = when (val r = membershipRepository.listsForBook(bookId)) {
+                is AppResult.Success ->
+                    r.value.firstOrNull { it.booklistId.toString() == booklistId }?.readlistBookId
+                is AppResult.Failure -> {
+                    _uiState.value = _uiState.value.copy(
+                        busyBookIds = _uiState.value.busyBookIds - bookId,
+                        message = r.error.userFacingText("移除失败"),
+                    )
+                    return@launch
+                }
+            }
+            if (entryId == null) {
+                _uiState.value = _uiState.value.copy(
+                    busyBookIds = _uiState.value.busyBookIds - bookId,
+                    message = "移除失败：本书已不在这个书单里",
+                )
+                return@launch
+            }
+            val listIdLong = booklistId.toLongOrNull()
+            if (listIdLong == null) {
+                _uiState.value = _uiState.value.copy(
+                    busyBookIds = _uiState.value.busyBookIds - bookId,
+                    message = "移除失败：书单 id 无效",
+                )
+                return@launch
+            }
+            when (val r2 = membershipRepository.remove(listIdLong, entryId)) {
+                is AppResult.Success -> _uiState.value = _uiState.value.copy(
+                    busyBookIds = _uiState.value.busyBookIds - bookId,
+                    books = _uiState.value.books.filterNot { it.id == bookId },
+                    message = "已从书单移除",
+                )
+                is AppResult.Failure -> _uiState.value = _uiState.value.copy(
+                    busyBookIds = _uiState.value.busyBookIds - bookId,
+                    message = r2.error.userFacingText("移除失败"),
+                )
+            }
+        }
+    }
+
+    fun consumeMessage() {
+        _uiState.value = _uiState.value.copy(message = null)
+    }
+
     private fun errorText(error: AppError): String {
         val detail = when (error) {
             is AppError.Network -> listOfNotNull(
@@ -100,5 +166,6 @@ class BooklistDetailViewModel @Inject constructor(
         const val ARG_ID = "listId"
         const val ARG_URL = "listUrl"
         const val ARG_TITLE = "listTitle"
+        const val ARG_MINE = "mine"
     }
 }

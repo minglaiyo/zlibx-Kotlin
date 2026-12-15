@@ -215,4 +215,32 @@
     <string name="reader_refresh">刷新</string>
     <string name="reader_error">页面加载失败</string>
     <string name="reader_retry">重新加载</string>
+
+    <!-- v0.16.0 我的书单系统 -->
+    <string name="my_booklists_title">我的书单</string>
+    <string name="my_booklists_tab_mine">我的</string>
+    <string name="my_booklists_tab_favorite">收藏</string>
+    <string name="my_booklists_tab_public">发现</string>
+    <string name="my_booklists_search_hint">搜索书单</string>
+    <string name="my_booklists_create">新建书单</string>
+    <string name="my_booklists_edit_title">编辑书单</string>
+    <string name="my_booklists_name_label">书单名称</string>
+    <string name="my_booklists_desc_label">描述（可选）</string>
+    <string name="my_booklists_private">私密书单</string>
+    <string name="my_booklists_private_hint">只有自己能看到这个书单</string>
+    <string name="my_booklists_confirm">确定</string>
+    <string name="my_booklists_cancel">取消</string>
+    <string name="my_booklists_delete_title">删除书单</string>
+    <string name="my_booklists_delete_text">确定删除书单「%1$s」吗？此操作不可撤销。</string>
+    <string name="my_booklists_delete_confirm">删除</string>
+    <string name="my_booklists_menu_edit">编辑</string>
+    <string name="my_booklists_menu_public">设为公开</string>
+    <string name="my_booklists_menu_private">设为私密</string>
+    <string name="my_booklists_menu_delete">删除</string>
+    <string name="my_booklists_favorite">收藏书单</string>
+    <string name="my_booklists_empty_mine">还没有书单，点右下角新建一个吧</string>
+    <string name="my_booklists_empty_generic">这里还没有书单</string>
+    <string name="my_booklists_need_login">登录后才能使用书单</string>
+    <string name="my_booklists_load_more">加载更多</string>
+    <string name="booklist_remove_from_list">从书单移除</string>
 </resources>

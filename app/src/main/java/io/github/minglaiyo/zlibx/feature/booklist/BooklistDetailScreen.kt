@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +49,8 @@ import io.github.minglaiyo.zlibx.feature.booklist.ui.BooklistDetailUiState
 import io.github.minglaiyo.zlibx.feature.booklist.ui.BooklistDetailViewModel
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 
-/** 书单详情（只读）：标题 + 书籍列表，第 1 页来自 HTML、后续页来自 papi。 */
+/** 书单详情：标题 + 书籍列表，第 1 页来自 HTML、后续页来自 papi。
+ *  mine=true（从"我的书单"进入）时行内可把书移出书单。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BooklistDetailScreen(
@@ -94,7 +97,23 @@ fun BooklistDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                else -> BooklistBookList(state, onBookClick, viewModel::loadMore)
+                else -> BooklistBookList(state, viewModel, onBookClick)
+            }
+            state.message?.let { message ->
+                LaunchedEffect(message) { kotlinx.coroutines.delay(2500); viewModel.consumeMessage() }
+                Text(
+                    message,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(12.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .padding(8.dp),
+                )
             }
         }
     }
@@ -103,8 +122,8 @@ fun BooklistDetailScreen(
 @Composable
 private fun BooklistBookList(
     state: BooklistDetailUiState,
+    viewModel: BooklistDetailViewModel,
     onBookClick: (id: String, hash: String, title: String) -> Unit,
-    onLoadMore: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -120,7 +139,12 @@ private fun BooklistBookList(
             )
         }
         items(state.books, key = { it.id }) { book ->
-            BooklistBookRow(book) {
+            BooklistBookRow(
+                book = book,
+                mine = viewModel.mine,
+                busy = book.id in state.busyBookIds,
+                onRemove = { viewModel.removeBook(book) },
+            ) {
                 val hash = book.hash ?: return@BooklistBookRow
                 onBookClick(book.id, hash, book.title)
             }
@@ -131,7 +155,7 @@ private fun BooklistBookList(
                     CircularProgressIndicator(Modifier.size(20.dp))
                 }
                 state.hasMore -> OutlinedButton(
-                    onClick = onLoadMore,
+                    onClick = viewModel::loadMore,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 ) { Text(stringResource(R.string.search_load_more)) }
             }
@@ -140,7 +164,13 @@ private fun BooklistBookList(
 }
 
 @Composable
-private fun BooklistBookRow(book: SearchBook, onClick: () -> Unit) {
+private fun BooklistBookRow(
+    book: SearchBook,
+    mine: Boolean,
+    busy: Boolean,
+    onRemove: () -> Unit,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -195,6 +225,14 @@ private fun BooklistBookRow(book: SearchBook, onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (mine) {
+            IconButton(onClick = onRemove, enabled = !busy) {
+                Icon(
+                    Icons.Filled.BookmarkRemove,
+                    contentDescription = stringResource(R.string.booklist_remove_from_list),
                 )
             }
         }

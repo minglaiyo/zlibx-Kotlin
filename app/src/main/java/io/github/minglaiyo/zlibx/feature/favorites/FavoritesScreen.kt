@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.ViewList
@@ -57,6 +58,7 @@ import java.util.Locale
 @Composable
 fun FavoritesScreen(
     onOpenHistory: () -> Unit,
+    onOpenBooklists: () -> Unit,
     onBookClick: (bookId: String, hash: String) -> Unit,
     viewModel: FavoritesViewModel = hiltViewModel(),
 ) {
@@ -73,6 +75,9 @@ fun FavoritesScreen(
                             if (gridMode) Icons.Filled.ViewList else Icons.Filled.GridView,
                             contentDescription = null,
                         )
+                    }
+                    IconButton(onClick = onOpenBooklists) {
+                        Icon(Icons.Filled.Bookmarks, contentDescription = stringResource(R.string.my_booklists_title))
                     }
                     IconButton(onClick = onOpenHistory) {
                         Icon(Icons.Filled.History, contentDescription = null)
