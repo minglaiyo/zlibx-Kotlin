@@ -83,6 +83,7 @@ import coil.compose.SubcomposeAsyncImage
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
+import io.github.minglaiyo.zlibx.core.common.toDiagnosticText
 import io.github.minglaiyo.zlibx.core.ui.CoverUrl
 import io.github.minglaiyo.zlibx.feature.booklist.AddToBooklistDialog
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
@@ -533,6 +534,17 @@ private fun BottomActionBar(
                         }
                     }
                     downloadState?.state == DownloadEntity.STATE_FAILED -> {
+                        // 明文诊断（测试版约定）：下载失败原因直接可见。
+                        downloadState?.error?.takeIf { it.isNotBlank() }?.let { failedReason ->
+                            Text(
+                                text = "下载失败：$failedReason",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 4.dp),
+                            )
+                        }
                         Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.download_retry))
                         }
@@ -671,7 +683,20 @@ private fun ErrorBody(error: AppError?, onRetry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(stringResource(errorMessageRes(error)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            stringResource(errorMessageRes(error)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // 明文诊断（测试版约定）：类型 + 服务端原文 + HTTP 码。
+        error?.let {
+            Text(
+                text = it.toDiagnosticText(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Button(onClick = onRetry) { Text(stringResource(R.string.search_retry)) }
     }

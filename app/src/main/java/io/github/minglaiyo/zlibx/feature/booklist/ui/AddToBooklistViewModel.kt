@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.minglaiyo.zlibx.core.auth.SessionManager
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.userFacingText
 import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistMembership
 import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,7 +51,7 @@ class AddToBooklistViewModel @Inject constructor(
                 is AppResult.Success -> _uiState.value = AddToBooklistUiState(lists = result.value)
                 is AppResult.Failure -> _uiState.value = AddToBooklistUiState(
                     needLogin = result.error is io.github.minglaiyo.zlibx.core.common.AppError.Auth,
-                    message = "书单加载失败",
+                    message = result.error.userFacingText("书单加载失败"),
                 )
             }
         }
@@ -84,7 +85,7 @@ class AddToBooklistViewModel @Inject constructor(
                 message = if (ok) {
                     if (wasMember) "已从书单移除" else "已加入书单"
                 } else {
-                    "操作失败，请重试"
+                    (result as? AppResult.Failure)?.error?.userFacingText("操作失败") ?: "操作失败"
                 },
             )
         }
