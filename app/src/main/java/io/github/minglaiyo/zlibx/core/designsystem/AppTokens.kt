@@ -22,11 +22,17 @@ object AppSpacing {
     val RowVertical = 12.dp
 }
 
-/** 圆角令牌（设计文档 §2.4）。小控件 12–16dp，卡片 16–20dp。 */
+/**
+ * 圆角令牌（MD3 Expressive 阶梯）：整体比 MD3 基线放大一档。
+ * extraSmall 供 chip 内嵌元素，small 供封面，medium 供容器，
+ * large 供列表卡，extraLarge 供浮岛 / 大卡片。
+ */
 object AppRadius {
+    val ExtraSmall = 8.dp
     val Small = 12.dp
-    val Medium = 16.dp
-    val Large = 20.dp
+    val Medium = 20.dp
+    val Large = 28.dp
+    val ExtraLarge = 36.dp
     val Full = 50
 }
 
@@ -50,11 +56,11 @@ object AppSizes {
     val DrawerBreakpointDp = 840
 }
 
-/** 应用统一 Shapes，注入 MaterialTheme。 */
+/** 应用统一 Shapes，注入 MaterialTheme（MD3 Expressive 大圆角阶梯）。 */
 val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(AppRadius.Small),
+    extraSmall = RoundedCornerShape(AppRadius.ExtraSmall),
     small = RoundedCornerShape(AppRadius.Small),
     medium = RoundedCornerShape(AppRadius.Medium),
     large = RoundedCornerShape(AppRadius.Large),
-    extraLarge = RoundedCornerShape(AppRadius.Large),
+    extraLarge = RoundedCornerShape(AppRadius.ExtraLarge),
 )
