@@ -52,6 +52,17 @@ object NetworkErrorMapper {
     fun parseError(cause: Throwable? = null): AppError =
         AppError.Parse(detail = "response parse failed", cause = cause)
 
+    /** HTTP 状态码 + 已读的响应体 → AppError（getHtml 的 503 挑战页路径用）。 */
+    fun fromHttpStatus(code: Int, errorBody: String? = null): AppError {
+        val base = AppErrors.fromHttp(code)
+        val serverMessage = serverErrorMessage(errorBody)
+        return when (base) {
+            is AppError.Auth -> if (serverMessage != null) base.copy(message = serverMessage) else base
+            is AppError.Network -> if (serverMessage != null) base.copy(message = serverMessage) else base
+            else -> base
+        }
+    }
+
     /** 浏览器验证墙（PoW 求解失败或重放仍被墙）→ CLIENT 错，UI 给重试。 */
     fun wallError(): AppError =
         AppError.Network(

@@ -30,7 +30,7 @@ import kotlin.coroutines.cancellation.CancellationException
  *   用无 Cookie、不重试的外部客户端），不传则用注入的主客户端。
  */
 class NetworkClient @Inject constructor(
-    private val okHttpClient: OkHttpClient,
+    val okHttpClient: OkHttpClient,
     // 公开给 DomainFailover 共用同一仓库：故障转移读到的当前域名必须与
     // 请求实际解析用的 baseUrl 是同一个来源，不能各读一份。
     val baseUrlRepository: BaseUrlRepository,
@@ -81,10 +81,13 @@ class NetworkClient @Inject constructor(
     /**
      * GET 网页 HTML，带浏览器验证墙（Z-Library 自有 PoW 墙）的自动求解：
      *
-     * - 首个请求返回挑战页时，用 [ChallengeWall] 离线解出 `c_token` cookie，
-     *   注入主客户端的 CookieJar（host-only，与浏览器行为一致）后重放一次；
-     * - 重放仍是挑战页 → 返回 CLIENT 失败（message = "browser check page"，
-     *   与 Flutter 版 wall 错误语一致），UI 给重试而不是误报空数据。
+     * - 挑战页可能带 200 也可能带 503（实测 503 更常见）——所以这里
+     *   **按响应体判定**挑战页而不是按状态码：先读完整 body，命中挑战页
+     *   就用 [ChallengeWall] 离线解出 `c_token` cookie，注入主客户端的
+     *   CookieJar（host-only，与浏览器行为一致）后重放；
+     * - 求解后重放仍是挑战页 → 返回 CLIENT 失败（message =
+     *   "browser check page"，与 Flutter 版 wall 错误语一致），UI 给重试
+     *   而不是误报空数据；重放也不触发域名故障转移（每条线路都有墙，换线无意义）。
      * - 非 HTML 路径（eAPI/papi JSON 端点）不受墙影响，不要走这里。
      */
     suspend fun getHtml(
@@ -98,28 +101,63 @@ class NetworkClient @Inject constructor(
             return AppResult.Failure(NetworkErrorMapper.parseError(e))
         }
         val request = Request.Builder().url(url).applyHeaders(headers).get().build()
-        val first = executeWithBody(request, null, { it })
-        if (first !is AppResult.Success || !ChallengeWall.isChallengeHtml(first.value)) {
-            return first
+        var solved = false
+        // 上限 3 次：首响 + 求解重放，以及兜底的一次重试（求解后立刻访问
+        // 有小概率仍命中旧会话），超过即按墙失败返回。
+        repeat(GET_HTML_MAX_ATTEMPTS) {
+            when (val result = fetchHtmlBody(request)) {
+                is AppResult.Failure -> return result
+                is AppResult.Success -> {
+                    val (code, body) = result.value
+                    if (!ChallengeWall.isChallengeHtml(body)) {
+                        return if (code in 200..299) {
+                            AppResult.Success(body)
+                        } else {
+                            AppResult.Failure(NetworkErrorMapper.fromHttpStatus(code, body))
+                        }
+                    }
+                    if (solved) return AppResult.Failure(NetworkErrorMapper.wallError())
+                    val cookie = ChallengeWall.solve(body)
+                        ?: return AppResult.Failure(NetworkErrorMapper.wallError())
+                    okHttpClient.cookieJar.saveFromResponse(
+                        url,
+                        listOf(
+                            okhttp3.Cookie.Builder()
+                                .name(cookie.first)
+                                .value(cookie.second)
+                                .hostOnlyDomain(url.host)
+                                .path("/")
+                                .build(),
+                        ),
+                    )
+                    solved = true
+                }
+            }
         }
-        val cookie = ChallengeWall.solve(first.value)
-            ?: return AppResult.Failure(NetworkErrorMapper.wallError())
-        okHttpClient.cookieJar.saveFromResponse(
-            url,
-            listOf(
-                okhttp3.Cookie.Builder()
-                    .name(cookie.first)
-                    .value(cookie.second)
-                    .hostOnlyDomain(url.host)
-                    .path("/")
-                    .build(),
-            ),
-        )
-        val retry = executeWithBody(request, null, { it })
-        if (retry is AppResult.Success && ChallengeWall.isChallengeHtml(retry.value)) {
-            return AppResult.Failure(NetworkErrorMapper.wallError())
+        return AppResult.Failure(NetworkErrorMapper.wallError())
+    }
+
+    /**
+     * 发请求并读完整个 body（不区分状态码）：getHtml 需要 503 的挑战页
+     * body 才能求解，而 [execute] 对非 2xx 只留 16KB 错误体不外传。
+     */
+    private suspend fun fetchHtmlBody(request: Request): AppResult<Pair<Int, String>> {
+        return try {
+            withContext(Dispatchers.IO) {
+                okHttpClient.newCall(request).execute().use { response ->
+                    val body = try {
+                        response.body?.string() ?: ""
+                    } catch (e: IOException) {
+                        ""
+                    }
+                    response.code to body
+                }
+            }.let { AppResult.Success(it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppResult.Failure(NetworkErrorMapper.fromThrowable(e))
         }
-        return retry
     }
 
     /** POST application/x-www-form-urlencoded 并用 [parse] 转换响应文本。
@@ -314,5 +352,8 @@ class NetworkClient @Inject constructor(
 
         /** 非 2xx 错误体的读取上限（字节）。 */
         const val MAX_ERROR_BODY_BYTES: Long = 16 * 1_024
+
+        /** getHtml 的请求上限：首响 + 求解重放 + 兜底一次。 */
+        const val GET_HTML_MAX_ATTEMPTS: Int = 3
     }
 }
