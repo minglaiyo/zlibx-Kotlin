@@ -18,6 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FiberNew
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
@@ -32,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -77,6 +81,7 @@ import io.github.minglaiyo.zlibx.feature.search.ui.SearchViewModel
 fun SearchScreen(
     modifier: Modifier = Modifier,
     onBookClick: (SearchBook) -> Unit = {},
+    onOpenFeed: (io.github.minglaiyo.zlibx.feature.feed.ui.FeedType) -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -93,6 +98,7 @@ fun SearchScreen(
         onRetry = viewModel::retry,
         onApplyFilters = viewModel::applyFilters,
         onBookClick = onBookClick,
+        onOpenFeed = onOpenFeed,
         modifier = modifier,
     )
 }
@@ -112,6 +118,7 @@ fun SearchContent(
     onRetry: () -> Unit,
     onApplyFilters: (SearchFilters) -> Unit = {},
     onBookClick: (SearchBook) -> Unit = {},
+    onOpenFeed: (io.github.minglaiyo.zlibx.feature.feed.ui.FeedType) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -181,6 +188,46 @@ fun SearchContent(
                     },
                 )
             }
+        }
+        Spacer(Modifier.height(12.dp))
+        // 发现入口：热门 / 最新上架 / 随机推送（与原版首页信息流同源）。
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AssistChip(
+                onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.POPULAR) },
+                label = { Text(stringResource(R.string.feed_popular_title)) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.LocalFireDepartment,
+                        contentDescription = null,
+                        Modifier.size(18.dp),
+                    )
+                },
+            )
+            AssistChip(
+                onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.RECENT) },
+                label = { Text(stringResource(R.string.feed_recent_title)) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.FiberNew,
+                        contentDescription = null,
+                        Modifier.size(18.dp),
+                    )
+                },
+            )
+            AssistChip(
+                onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.RANDOM) },
+                label = { Text(stringResource(R.string.feed_random_title)) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Shuffle,
+                        contentDescription = null,
+                        Modifier.size(18.dp),
+                    )
+                },
+            )
         }
         Spacer(Modifier.height(12.dp))
         when (val status = state.status) {
