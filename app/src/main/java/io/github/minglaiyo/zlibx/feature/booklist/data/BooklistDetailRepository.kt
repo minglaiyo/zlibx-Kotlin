@@ -34,10 +34,9 @@ class BooklistDetailRepository @Inject constructor(
             return AppResult.Failure(AppError.Parse("bad booklist url"))
         }
         val raw = domainFailover.run { override ->
-            networkClient.get(
+            networkClient.getHtml(
                 urlOrPath = path,
                 headers = mapOf("source" to "android", "Accept" to "text/html"),
-                parse = { it },
                 baseUrlOverride = override,
             )
         }

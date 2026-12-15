@@ -45,10 +45,9 @@ class RelatedBooklistsRepository @Inject constructor(
             return AppResult.Failure(AppError.Parse("bad book href"))
         }
         val raw = domainFailover.run { override ->
-            networkClient.get(
+            networkClient.getHtml(
                 urlOrPath = path,
                 headers = mapOf("source" to "android", "Accept" to "text/html"),
-                parse = { it },
                 baseUrlOverride = override,
             )
         }

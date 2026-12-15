@@ -81,7 +81,7 @@ fun RelatedBooklistsScreen(
                 state.error != null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            stringResource(R.string.related_booklists_failed),
+                            state.error ?: stringResource(R.string.related_booklists_failed),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(Modifier.height(12.dp))
