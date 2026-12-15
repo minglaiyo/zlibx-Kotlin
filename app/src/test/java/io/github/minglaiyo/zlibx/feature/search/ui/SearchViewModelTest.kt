@@ -110,7 +110,11 @@ class SearchViewModelTest {
     private fun createViewModel(
         repository: FakeSearchRepository,
         preferences: FakeSearchPreferences = FakeSearchPreferences(),
-    ): SearchViewModel = SearchViewModel(SearchBooksUseCase(repository, preferences), preferences)
+    ): SearchViewModel = SearchViewModel(
+        androidx.lifecycle.SavedStateHandle(),
+        SearchBooksUseCase(repository, preferences),
+        preferences,
+    )
 
     @Test
     fun `applyFilters re-runs the search with the new filters`() = runTest(testDispatcher) {

@@ -29,7 +29,15 @@ object DownloadModule {
         context,
         DownloadDatabase::class.java,
         "zlibx.db",
-    ).build()
+    ).addMigrations(DOWNLOAD_MIGRATION_1_2).build()
+
+    /** v0.13.0：DownloadEntity 增加 subfolder（长按下载指定子文件夹）。 */
+    private val DOWNLOAD_MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE downloads ADD COLUMN subfolder TEXT")
+        }
+    }
+
 
     @Provides
     fun provideDownloadDao(db: DownloadDatabase): DownloadDao = db.downloadDao()

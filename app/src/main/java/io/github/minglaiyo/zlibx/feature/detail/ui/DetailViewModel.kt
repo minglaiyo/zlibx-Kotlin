@@ -171,10 +171,33 @@ class DetailViewModel @Inject constructor(
         }
     }
 
-    /** 点下载：入队并唤醒前台服务。 */
-    fun startDownload() {
+    /** 点下载：检查同名文件 → 已存在则提示，否则入队。 */
+    fun startDownload(subfolder: String? = null) {
         val book = (_status.value as? DetailStatus.Success)?.book ?: return
-        viewModelScope.launch { downloadRepository.enqueue(book) }
+        val existing = downloadRepository.findExistingFile(book.title, book.extension, subfolder)
+        if (existing != null && subfolder == null && downloadState.value?.state != DownloadEntity.STATE_COMPLETED) {
+            _existingFile.value = existing
+            return
+        }
+        viewModelScope.launch { downloadRepository.enqueue(book, subfolder = subfolder, force = true) }
+    }
+
+    /** 长按"指定文件夹"下载：直接用指定子目录入队（不弹已存在对话框，与原版一致）。 */
+    fun downloadToFolder(subfolder: String) {
+        val book = (_status.value as? DetailStatus.Success)?.book ?: return
+        viewModelScope.launch { downloadRepository.enqueue(book, subfolder = subfolder, force = true) }
+    }
+
+    private val _existingFile = MutableStateFlow<String?>(null)
+    /** 同名文件已存在时的 content:// URI（UI 弹"打开/重新下载"对话框）。 */
+    val existingFile: StateFlow<String?> = _existingFile.asStateFlow()
+
+    fun dismissExistingFile() { _existingFile.value = null }
+
+    fun redownloadAfterExisting(subfolder: String? = null) {
+        val book = (_status.value as? DetailStatus.Success)?.book ?: return
+        _existingFile.value = null
+        viewModelScope.launch { downloadRepository.enqueue(book, subfolder = subfolder, force = true) }
     }
 
     /** 清除失败记录（书架/详情页的删除）。 */

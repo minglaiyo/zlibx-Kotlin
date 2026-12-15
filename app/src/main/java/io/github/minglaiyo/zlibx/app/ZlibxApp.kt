@@ -17,13 +17,19 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import io.github.minglaiyo.zlibx.feature.author.AuthorScreen
+import io.github.minglaiyo.zlibx.feature.author.ui.AuthorViewModel
+import io.github.minglaiyo.zlibx.feature.comments.CommentsScreen
+import io.github.minglaiyo.zlibx.feature.comments.ui.CommentsViewModel
 import io.github.minglaiyo.zlibx.feature.detail.DetailScreen
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
 import io.github.minglaiyo.zlibx.feature.diagnostics.DiagnosticsScreen
 import io.github.minglaiyo.zlibx.feature.favorites.FavoritesScreen
 import io.github.minglaiyo.zlibx.feature.history.ViewHistoryScreen
 import io.github.minglaiyo.zlibx.feature.library.LibraryScreen
+import io.github.minglaiyo.zlibx.feature.reader.ReaderScreen
 import io.github.minglaiyo.zlibx.feature.search.SearchScreen
+import io.github.minglaiyo.zlibx.feature.search.ui.SearchViewModel
 import io.github.minglaiyo.zlibx.feature.settings.SettingsScreen
 import io.github.minglaiyo.zlibx.feature.similar.ui.SimilarViewModel
 import io.github.minglaiyo.zlibx.feature.similar.SimilarScreen
@@ -64,11 +70,24 @@ fun ZlibxApp() {
             composable(TopLevelDestination.SEARCH.route) {
                 SearchScreen(
                     onBookClick = { book ->
-                        // hash 必填：搜索行没有 hash 时（极少数）不进详情，
-                        // 避免拼出 /eapi/book/{id}/ 这种必然失败的请求。
                         val hash = book.hash ?: return@SearchScreen
                         val id = book.id.ifBlank { return@SearchScreen }
-                        navController.navigate("$DETAIL_ROUTE/$id/$hash")
+                        navController.navigate("$DETAIL_ROUTE/$id/${Uri.encode(hash)}")
+                    },
+                )
+            }
+            // 带初始查询词的搜索（详情页作者/出版社/分类点击）。
+            composable(
+                route = "$SEARCH_QUERY_ROUTE/{${SearchViewModel.ARG_INITIAL_QUERY}}",
+                arguments = listOf(
+                    navArgument(SearchViewModel.ARG_INITIAL_QUERY) { type = NavType.StringType },
+                ),
+            ) {
+                SearchScreen(
+                    onBookClick = { book ->
+                        val hash = book.hash ?: return@SearchScreen
+                        val id = book.id.ifBlank { return@SearchScreen }
+                        navController.navigate("$DETAIL_ROUTE/$id/${Uri.encode(hash)}")
                     },
                 )
             }
@@ -77,7 +96,7 @@ fun ZlibxApp() {
                 FavoritesScreen(
                     onOpenHistory = { navController.navigate(HISTORY_ROUTE) },
                     onBookClick = { bookId, hash ->
-                        navController.navigate("$DETAIL_ROUTE/$bookId/$hash")
+                        navController.navigate("$DETAIL_ROUTE/$bookId/${Uri.encode(hash)}")
                     },
                 )
             }
@@ -91,7 +110,7 @@ fun ZlibxApp() {
                 ViewHistoryScreen(
                     onBack = { navController.popBackStack() },
                     onBookClick = { bookId, hash ->
-                        navController.navigate("$DETAIL_ROUTE/$bookId/$hash")
+                        navController.navigate("$DETAIL_ROUTE/$bookId/${Uri.encode(hash)}")
                     },
                 )
             }
@@ -106,9 +125,46 @@ fun ZlibxApp() {
                 SimilarScreen(
                     onBack = { navController.popBackStack() },
                     onBookClick = { bookId, hash ->
-                        navController.navigate("$DETAIL_ROUTE/$bookId/$hash")
+                        navController.navigate("$DETAIL_ROUTE/$bookId/${Uri.encode(hash)}")
                     },
                 )
+            }
+            // 评论页
+            composable(
+                route = "$COMMENTS_ROUTE/{${CommentsViewModel.ARG_ID}}/{${CommentsViewModel.ARG_TITLE}}",
+                arguments = listOf(
+                    navArgument(CommentsViewModel.ARG_ID) { type = NavType.StringType },
+                    navArgument(CommentsViewModel.ARG_TITLE) { type = NavType.StringType },
+                ),
+            ) {
+                CommentsScreen(onBack = { navController.popBackStack() })
+            }
+            // 作者聚合页
+            composable(
+                route = "$AUTHOR_ROUTE/{${AuthorViewModel.ARG_AUTHOR}}",
+                arguments = listOf(
+                    navArgument(AuthorViewModel.ARG_AUTHOR) { type = NavType.StringType },
+                ),
+            ) {
+                AuthorScreen(
+                    onBack = { navController.popBackStack() },
+                    onBookClick = { bookId, hash ->
+                        navController.navigate("$DETAIL_ROUTE/$bookId/${Uri.encode(hash)}")
+                    },
+                    onSearchAuthor = { author ->
+                        navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(author)}")
+                    },
+                )
+            }
+            // 在线阅读器
+            composable(
+                route = "$READER_ROUTE/{${io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_URL}}/{${io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_TITLE}}",
+                arguments = listOf(
+                    navArgument(io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_URL) { type = NavType.StringType },
+                    navArgument(io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_TITLE) { type = NavType.StringType },
+                ),
+            ) {
+                ReaderScreen(onBack = { navController.popBackStack() })
             }
             composable(
                 route = "$DETAIL_ROUTE/{${DetailViewModel.ARG_ID}}/{${DetailViewModel.ARG_HASH}}",
@@ -120,9 +176,31 @@ fun ZlibxApp() {
                 DetailScreen(
                     onBack = { navController.popBackStack() },
                     onOpenSimilar = { bookId, hash, title ->
-                        navController.navigate(
-                            "$SIMILAR_ROUTE/$bookId/$hash/${Uri.encode(title)}",
-                        )
+                        navController.navigate("$SIMILAR_ROUTE/$bookId/${Uri.encode(hash)}/${Uri.encode(title)}")
+                    },
+                    onOpenComments = { bookId, title ->
+                        navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title)}")
+                    },
+                    onOpenAuthor = { author ->
+                        navController.navigate("$AUTHOR_ROUTE/${Uri.encode(author)}")
+                    },
+                    onOpenRelatedBooklists = { href ->
+                        runCatching {
+                            val intent = android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                Uri.parse(href),
+                            )
+                            navController.context.startActivity(intent)
+                        }
+                    },
+                    onSearchQuery = { query, _ ->
+                        navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(query)}")
+                    },
+                    onSearchCategory = { category ->
+                        navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(category)}")
+                    },
+                    onReadOnline = { url, title ->
+                        navController.navigate("$READER_ROUTE/${Uri.encode(url)}/${Uri.encode(title)}")
                     },
                 )
             }
@@ -141,3 +219,15 @@ const val HISTORY_ROUTE: String = "history"
 
 /** 相似书籍页路由前缀：similar/{id}/{hash}/{title}。 */
 const val SIMILAR_ROUTE: String = "similar"
+
+/** 带初始查询词的搜索路由前缀。 */
+const val SEARCH_QUERY_ROUTE: String = "search_query"
+
+/** 评论页路由前缀：comments/{id}/{title}。 */
+const val COMMENTS_ROUTE: String = "comments"
+
+/** 作者聚合页路由前缀：author/{name}。 */
+const val AUTHOR_ROUTE: String = "author"
+
+/** 在线阅读器路由前缀：reader/{url}/{title}。 */
+const val READER_ROUTE: String = "reader"

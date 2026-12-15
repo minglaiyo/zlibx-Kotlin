@@ -32,9 +32,13 @@ class DownloadRepository @Inject constructor(
      * 入队并启动/唤醒前台服务。同一本书重复点击不重复入队：已在
      * 队列（QUEUED/RUNNING）或已完成的任务原样返回。
      */
-    suspend fun enqueue(book: BookDetail): DownloadEntity {
+    suspend fun enqueue(
+        book: BookDetail,
+        subfolder: String? = null,
+        force: Boolean = false,
+    ): DownloadEntity {
         val existing = dao.byBookId(book.id)
-        if (existing != null && existing.state in ACTIVE_STATES) {
+        if (!force && existing != null && existing.state in ACTIVE_STATES) {
             wake()
             return existing
         }
@@ -48,7 +52,11 @@ class DownloadRepository @Inject constructor(
                 title = book.title,
                 author = book.author,
                 format = book.extension,
+                subfolder = subfolder ?: existing?.subfolder,
                 state = DownloadEntity.STATE_QUEUED,
+                receivedBytes = 0,
+                totalBytes = 0,
+                contentUri = null,
                 error = null,
                 updatedAt = System.currentTimeMillis(),
             )
@@ -56,6 +64,37 @@ class DownloadRepository @Inject constructor(
         wake()
         return entity.copy(id = id)
     }
+
+    /**
+     * 检查同名文件是否已发布到 MediaStore（Download/zlibx[/子目录]）。
+     * 返回可打开的 content:// URI，或 null 表示尚未下载。对照原版
+     * downloadProvider.checkFileExists。
+     */
+    fun findExistingFile(title: String, format: String?, subfolder: String?): String? {
+        val name = sanitize("$title.${format ?: "bin"}")
+        val projection = arrayOf(
+            android.provider.MediaStore.MediaColumns._ID,
+            android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
+        )
+        val selection = "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME}=?"
+        val cursor = context.contentResolver.query(
+            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            projection, selection, arrayOf(name), null,
+        ) ?: return null
+        cursor.use { c ->
+            if (c.moveToFirst()) {
+                val id = c.getLong(c.getColumnIndexOrThrow(android.provider.MediaStore.MediaColumns._ID))
+                return android.content.ContentUris.withAppendedId(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, id,
+                ).toString()
+            }
+        }
+        return null
+    }
+
+    private fun sanitize(name: String): String = name
+        .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        .take(120)
 
     /** 删除记录（不动已发布的公共文件——那是用户的 Downloads）。 */
     suspend fun remove(id: Long) = dao.delete(id)

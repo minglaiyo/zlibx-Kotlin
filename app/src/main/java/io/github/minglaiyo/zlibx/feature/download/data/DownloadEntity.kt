@@ -36,6 +36,8 @@ data class DownloadEntity(
     val totalBytes: Long = 0,
     val contentUri: String? = null,
     val fileName: String? = null,
+    /** 用户长按下载按钮指定的子文件夹（Download/zlibx 下），null 用默认位置。 */
+    val subfolder: String? = null,
     val error: String? = null,
     val updatedAt: Long = System.currentTimeMillis(),
 ) {
@@ -97,7 +99,7 @@ interface DownloadDao {
     suspend fun delete(id: Long)
 }
 
-@Database(entities = [DownloadEntity::class], version = 1, exportSchema = false)
+@Database(entities = [DownloadEntity::class], version = 2, exportSchema = false)
 abstract class DownloadDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
 }

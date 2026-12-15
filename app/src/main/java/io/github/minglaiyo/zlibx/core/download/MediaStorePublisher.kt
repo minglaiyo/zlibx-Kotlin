@@ -27,15 +27,25 @@ class MediaStorePublisher @Inject constructor(
      * 发布 [file]；成功返回 `content://` URI 字符串。同名文件由
      * MediaStore 自动改名（追加 " (1)"），不覆盖用户已有文件。
      */
-    suspend fun publish(file: File, displayName: String): String = withContext(Dispatchers.IO) {
+    suspend fun publish(
+        file: File,
+        displayName: String,
+        subfolder: String? = null,
+    ): String = withContext(Dispatchers.IO) {
         val mimeType = mimeTypeFor(displayName)
+        // 长按指定的子目录：Download/zlibx/<subfolder>，净化掉路径分隔符，
+        // 只允许一层文件夹名（对照 flutter showDownloadLocationDialog）。
+        val cleanSub = subfolder?.trim()?.trim('/', '\\')
+            ?.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            ?.takeIf { it.isNotBlank() }
+        val relative = buildString {
+            append(Environment.DIRECTORY_DOWNLOADS).append("/zlibx")
+            if (cleanSub != null) append('/').append(cleanSub)
+        }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-            put(
-                MediaStore.MediaColumns.RELATIVE_PATH,
-                Environment.DIRECTORY_DOWNLOADS + "/zlibx",
-            )
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
