@@ -5,8 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.minglaiyo.zlibx.core.auth.SessionManager
-import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.userFacingText
 import io.github.minglaiyo.zlibx.feature.comments.data.BookComment
 import io.github.minglaiyo.zlibx.feature.comments.data.CommentsRepository
 import io.github.minglaiyo.zlibx.feature.comments.data.orderCommentsNewestFirst
@@ -68,7 +68,7 @@ class CommentsViewModel @Inject constructor(
                 }
                 is AppResult.Failure -> _uiState.value = CommentsUiState(
                     loading = false,
-                    error = serverMessageOf(result.error) ?: "评论加载失败",
+                    error = result.error.userFacingText("评论加载失败"),
                 )
             }
         }
@@ -105,7 +105,7 @@ class CommentsViewModel @Inject constructor(
                 }
                 is AppResult.Failure -> _uiState.value = _uiState.value.copy(
                     posting = false,
-                    message = serverMessageOf(result.error)?.let { "发表失败：$it" } ?: "发表失败，请重试",
+                    message = result.error.userFacingText("发表失败"),
                 )
             }
         }
@@ -127,7 +127,7 @@ class CommentsViewModel @Inject constructor(
                         it.copy(isLiked = comment.isLiked, likeCount = comment.likeCount)
                     }
                     _uiState.value = _uiState.value.copy(
-                        message = serverMessageOf(result.error)?.let { "点赞失败：$it" } ?: "点赞失败，请重试",
+                        message = result.error.userFacingText("点赞失败"),
                     )
                 }
             }
@@ -139,7 +139,7 @@ class CommentsViewModel @Inject constructor(
             when (val result = repository.delete(comment.id)) {
                 is AppResult.Success -> load()
                 is AppResult.Failure -> _uiState.value = _uiState.value.copy(
-                    message = serverMessageOf(result.error)?.let { "删除失败：$it" } ?: "删除失败，请重试",
+                    message = result.error.userFacingText("删除失败"),
                 )
             }
         }
@@ -147,12 +147,6 @@ class CommentsViewModel @Inject constructor(
 
     fun consumeMessage() {
         _uiState.value = _uiState.value.copy(message = null)
-    }
-
-    private fun serverMessageOf(error: AppError): String? = when (error) {
-        is AppError.Network -> error.message
-        is AppError.Auth -> error.message
-        else -> null
     }
 
     private fun updateComment(id: Long, transform: (BookComment) -> BookComment) {

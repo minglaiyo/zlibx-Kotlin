@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.minglaiyo.zlibx.core.common.userFacingText
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.ui.BookGridCard
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
@@ -97,21 +98,12 @@ fun FavoritesScreen(
                 is FavoritesStatus.Empty -> CenterMessage(
                     text = stringResource(R.string.favorites_empty),
                 )
-                is FavoritesStatus.Failure -> {
-                    // 探针：把服务端原文（403 的 error 字段等）拼进失败文案。
-                    val base = stringResource(R.string.favorites_error)
-                    val serverMessage = s.error?.let { e ->
-                        when (e) {
-                            is io.github.minglaiyo.zlibx.core.common.AppError.Network -> e.message
-                            is io.github.minglaiyo.zlibx.core.common.AppError.Auth -> e.message
-                            else -> null
-                        }
-                    }
-                    CenterMessage(text = if (serverMessage != null) "$base：$serverMessage" else base,
-                        action = stringResource(R.string.search_retry),
-                        onAction = viewModel::refresh,
-                    )
-                }
+                is FavoritesStatus.Failure -> CenterMessage(
+                    text = s.error?.userFacingText(stringResource(R.string.favorites_error))
+                        ?: stringResource(R.string.favorites_error),
+                    action = stringResource(R.string.search_retry),
+                    onAction = viewModel::refresh,
+                )
                 is FavoritesStatus.Loaded -> BookList(
                     books = s.books,
                     gridMode = gridMode,

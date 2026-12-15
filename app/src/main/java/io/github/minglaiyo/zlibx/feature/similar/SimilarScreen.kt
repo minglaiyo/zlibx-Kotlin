@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.minglaiyo.zlibx.core.common.userFacingText
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.ui.BookGridCard
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
@@ -87,7 +88,8 @@ fun SimilarScreen(
 
                 is SimilarStatus.Empty -> CenterMessage(stringResource(R.string.similar_empty))
                 is SimilarStatus.Failure -> CenterMessage(
-                    text = stringResource(R.string.similar_error),
+                    text = s.error?.userFacingText(stringResource(R.string.similar_error))
+                        ?: stringResource(R.string.similar_error),
                     action = stringResource(R.string.search_retry),
                     onAction = viewModel::load,
                 )

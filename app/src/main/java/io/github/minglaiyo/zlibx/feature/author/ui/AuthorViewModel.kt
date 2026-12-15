@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.userFacingText
 import io.github.minglaiyo.zlibx.feature.author.data.AuthorRepository
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,7 +66,9 @@ class AuthorViewModel @Inject constructor(
                 _uiState.value = if (append) {
                     s.copy(loadingMore = false, hasMore = false)
                 } else {
-                    AuthorUiState(error = "作者页加载失败")
+                    AuthorUiState(
+                        error = result.error.userFacingText("作者页加载失败"),
+                    )
                 }
             }
         }
