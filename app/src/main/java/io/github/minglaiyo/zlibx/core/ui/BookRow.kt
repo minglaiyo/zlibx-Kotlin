@@ -10,16 +10,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
+import io.github.minglaiyo.zlibx.core.designsystem.pressScale
 import java.util.Locale
 
 /**
@@ -37,11 +40,27 @@ fun BookListRow(
     trailing: @Composable (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    // MD3E 卡片：tonal surface + large 大圆角 + 按压 scale 反馈。
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .pressScale(interactionSource),
+    ) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -75,6 +94,7 @@ fun BookListRow(
         }
         trailing?.invoke()
     }
+    }
 }
 
 /** 网格卡：封面 + 两行标题 + 一行元信息（收藏/相似网格视图）。 */
@@ -87,10 +107,25 @@ fun BookGridCard(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    // MD3E 网格卡：tonal surface + large 大圆角 + 按压 scale 反馈。
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
         modifier = modifier
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(8.dp),
+            .padding(6.dp)
+            .pressScale(interactionSource),
+    ) {
+    Column(
+        modifier = Modifier
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         CoverThumb(coverUrl, extension, Modifier.fillMaxWidth().height(150.dp))
@@ -111,6 +146,7 @@ fun BookGridCard(
             )
         }
     }
+    }
 }
 
 /** 封面缩略图；加载中/失败/无链接回落格式占位格。 */
@@ -122,7 +158,7 @@ private fun CoverThumb(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shape = MaterialTheme.shapes.small,
+        shape = MaterialTheme.shapes.medium,
         modifier = modifier,
     ) {
         val model = CoverUrl.atWidth(coverUrl, 200)
