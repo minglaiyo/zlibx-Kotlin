@@ -50,12 +50,33 @@ class RelatedBooklistsViewModel @Inject constructor(
         }
     }
 
-    private fun errorText(error: AppError): String = when (error) {
-        is AppError.Network -> error.message?.takeIf { it.isNotBlank() }
-            ?.let { "关联书单加载失败：$it" } ?: "关联书单加载失败"
-        is AppError.Auth -> error.message?.let { "关联书单加载失败：$it" } ?: "关联书单加载失败"
-        is AppError.Parse -> "关联书单加载失败：页面格式无法解析"
-        else -> "关联书单加载失败"
+    /** 失败详情：类型 + 服务端原文 + HTTP 码，实机排障要靠这一行。 */
+    private fun errorText(error: AppError): String {
+        val detail = when (error) {
+            is AppError.Network -> listOfNotNull(
+                kindLabel(error.kind),
+                error.message?.takeIf { it.isNotBlank() },
+                error.httpCode?.let { "HTTP $it" },
+            ).joinToString(" · ")
+            is AppError.Auth -> listOfNotNull(
+                "登录态问题",
+                error.message?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            is AppError.Parse -> "页面格式无法解析"
+            else -> error.javaClass.simpleName
+        }
+        return "关联书单加载失败：${detail.ifEmpty { "未知错误" }}"
+    }
+
+    private fun kindLabel(kind: io.github.minglaiyo.zlibx.core.common.NetworkKind): String = when (kind) {
+        io.github.minglaiyo.zlibx.core.common.NetworkKind.TIMEOUT -> "网络超时"
+        io.github.minglaiyo.zlibx.core.common.NetworkKind.NO_ROUTE -> "无法连接（DNS/断网）"
+        io.github.minglaiyo.zlibx.core.common.NetworkKind.IO -> "连接中断"
+        io.github.minglaiyo.zlibx.core.common.NetworkKind.TLS -> "TLS 握手失败"
+        io.github.minglaiyo.zlibx.core.common.NetworkKind.SERVER -> "线路服务端错误"
+        io.github.minglaiyo.zlibx.core.common.NetworkKind.RATE_LIMITED -> "请求被限流"
+        io.github.minglaiyo.zlibx.core.common.NetworkKind.CLIENT -> "站点拒绝"
+        io.github.minglaiyo.zlibx.core.common.NetworkKind.UNEXPECTED -> "未知网络错误"
     }
 
     companion object {
