@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistDetailRepository
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
@@ -51,7 +52,7 @@ class BooklistDetailViewModel @Inject constructor(
                 )
                 is AppResult.Failure -> _uiState.value = BooklistDetailUiState(
                     loading = false,
-                    error = "书单加载失败",
+                    error = errorText(result.error),
                 )
             }
         }
@@ -80,6 +81,19 @@ class BooklistDetailViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    private fun errorText(error: AppError): String {
+        val detail = when (error) {
+            is AppError.Network -> listOfNotNull(
+                error.message?.takeIf { it.isNotBlank() },
+                error.httpCode?.let { "HTTP ${error.httpCode}" },
+            ).joinToString(" · ").ifEmpty { error.kind.name }
+            is AppError.Auth -> error.message?.takeIf { it.isNotBlank() } ?: error.kind.name
+            is AppError.Parse -> "页面格式无法解析"
+            else -> error.javaClass.simpleName
+        }
+        return "书单加载失败：$detail"
     }
 
     companion object {
