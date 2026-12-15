@@ -43,7 +43,7 @@ import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 @Composable
 fun AuthorScreen(
     onBack: () -> Unit,
-    onBookClick: (id: String, hash: String) -> Unit,
+    onBookClick: (id: String, hash: String, title: String) -> Unit,
     onSearchAuthor: (String) -> Unit,
     viewModel: AuthorViewModel = hiltViewModel(),
 ) {
@@ -92,7 +92,7 @@ private fun AuthorEmpty(state: AuthorUiState, author: String, onSearchAuthor: (S
 @Composable
 private fun AuthorList(
     state: AuthorUiState,
-    onBookClick: (id: String, hash: String) -> Unit,
+    onBookClick: (id: String, hash: String, title: String) -> Unit,
     onSearchAuthor: (String) -> Unit,
     onLoadMore: () -> Unit,
 ) {
@@ -124,12 +124,12 @@ private fun AuthorList(
 }
 
 @Composable
-private fun AuthorBookRow(book: SearchBook, onClick: (id: String, hash: String) -> Unit) {
+private fun AuthorBookRow(book: SearchBook, onClick: (id: String, hash: String, title: String) -> Unit) {
     val canOpen = book.hash != null
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(enabled = canOpen) { book.hash?.let { onClick(book.id, it) } }
+            .clickable(enabled = canOpen) { book.hash?.let { onClick(book.id, it, book.title) } }
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         coil.compose.SubcomposeAsyncImage(

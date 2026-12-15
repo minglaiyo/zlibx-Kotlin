@@ -67,6 +67,7 @@ class DetailViewModel @Inject constructor(
 
     val bookId: String = savedStateHandle.get<String>(ARG_ID).orEmpty()
     val hash: String = savedStateHandle.get<String>(ARG_HASH).orEmpty()
+    private val title: String = savedStateHandle.get<String>(ARG_TITLE).orEmpty()
 
     private val _status = MutableStateFlow<DetailStatus>(DetailStatus.Loading)
     val status: StateFlow<DetailStatus> = _status.asStateFlow()
@@ -119,7 +120,7 @@ class DetailViewModel @Inject constructor(
         }
         _status.value = DetailStatus.Loading
         viewModelScope.launch {
-            when (val result = detailSource.fetch(bookId, hash)) {
+            when (val result = detailSource.fetch(bookId, hash, title)) {
                 is AppResult.Success -> {
                     _status.value = DetailStatus.Success(result.value)
                     // 浏览历史：每次打开详情置顶一条；失败静默（原版行为）。
@@ -209,5 +210,6 @@ class DetailViewModel @Inject constructor(
     companion object {
         const val ARG_ID: String = "id"
         const val ARG_HASH: String = "hash"
+        const val ARG_TITLE: String = "title"
     }
 }
