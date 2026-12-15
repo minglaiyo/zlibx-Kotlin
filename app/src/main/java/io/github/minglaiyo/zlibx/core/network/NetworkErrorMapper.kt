@@ -51,4 +51,11 @@ object NetworkErrorMapper {
     /** 解析阶段抛出的异常 → AppError.Parse（detail 不含响应原文，避免敏感内容外泄）。 */
     fun parseError(cause: Throwable? = null): AppError =
         AppError.Parse(detail = "response parse failed", cause = cause)
+
+    /** 浏览器验证墙（PoW 求解失败或重放仍被墙）→ CLIENT 错，UI 给重试。 */
+    fun wallError(): AppError =
+        AppError.Network(
+            io.github.minglaiyo.zlibx.core.common.NetworkKind.CLIENT,
+            message = "browser check page",
+        )
 }

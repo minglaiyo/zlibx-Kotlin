@@ -60,6 +60,7 @@ class CommentsViewModel @Inject constructor(
                 is AppResult.Success -> {
                     ordered = orderCommentsNewestFirst(result.value.comments)
                     _uiState.value = CommentsUiState(
+                        loading = false,
                         comments = ordered,
                         disabled = result.value.disabled,
                         visibleCount = minOf(PAGE_SIZE, ordered.size),

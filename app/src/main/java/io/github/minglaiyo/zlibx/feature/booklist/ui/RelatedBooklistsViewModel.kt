@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.feature.booklist.data.RelatedBooklist
 import io.github.minglaiyo.zlibx.feature.booklist.data.RelatedBooklistsRepository
@@ -43,10 +44,18 @@ class RelatedBooklistsViewModel @Inject constructor(
                 )
                 is AppResult.Failure -> _uiState.value = RelatedBooklistsUiState(
                     loading = false,
-                    error = "关联书单加载失败",
+                    error = errorText(result.error),
                 )
             }
         }
+    }
+
+    private fun errorText(error: AppError): String = when (error) {
+        is AppError.Network -> error.message?.takeIf { it.isNotBlank() }
+            ?.let { "关联书单加载失败：$it" } ?: "关联书单加载失败"
+        is AppError.Auth -> error.message?.let { "关联书单加载失败：$it" } ?: "关联书单加载失败"
+        is AppError.Parse -> "关联书单加载失败：页面格式无法解析"
+        else -> "关联书单加载失败"
     }
 
     companion object {

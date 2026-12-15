@@ -79,7 +79,50 @@ class NetworkClient @Inject constructor(
     ): AppResult<String> = get(urlOrPath, { it }, headers, client)
 
     /**
-     * POST application/x-www-form-urlencoded 并用 [parse] 转换响应文本。
+     * GET 网页 HTML，带浏览器验证墙（Z-Library 自有 PoW 墙）的自动求解：
+     *
+     * - 首个请求返回挑战页时，用 [ChallengeWall] 离线解出 `c_token` cookie，
+     *   注入主客户端的 CookieJar（host-only，与浏览器行为一致）后重放一次；
+     * - 重放仍是挑战页 → 返回 CLIENT 失败（message = "browser check page"，
+     *   与 Flutter 版 wall 错误语一致），UI 给重试而不是误报空数据。
+     * - 非 HTML 路径（eAPI/papi JSON 端点）不受墙影响，不要走这里。
+     */
+    suspend fun getHtml(
+        urlOrPath: String,
+        headers: Map<String, String> = emptyMap(),
+        baseUrlOverride: String? = null,
+    ): AppResult<String> {
+        val url = try {
+            resolve(urlOrPath, baseUrlOverride)
+        } catch (e: IllegalArgumentException) {
+            return AppResult.Failure(NetworkErrorMapper.parseError(e))
+        }
+        val request = Request.Builder().url(url).applyHeaders(headers).get().build()
+        val first = executeWithBody(request, null, { it })
+        if (first !is AppResult.Success || !ChallengeWall.isChallengeHtml(first.value)) {
+            return first
+        }
+        val cookie = ChallengeWall.solve(first.value)
+            ?: return AppResult.Failure(NetworkErrorMapper.wallError())
+        okHttpClient.cookieJar.saveFromResponse(
+            url,
+            listOf(
+                okhttp3.Cookie.Builder()
+                    .name(cookie.first)
+                    .value(cookie.second)
+                    .hostOnlyDomain(url.host)
+                    .path("/")
+                    .build(),
+            ),
+        )
+        val retry = executeWithBody(request, null, { it })
+        if (retry is AppResult.Success && ChallengeWall.isChallengeHtml(retry.value)) {
+            return AppResult.Failure(NetworkErrorMapper.wallError())
+        }
+        return retry
+    }
+
+    /** POST application/x-www-form-urlencoded 并用 [parse] 转换响应文本。
      *
      * 字段编码对照 Flutter 版 `_encodeForm`（zlibrary_api.dart）：
      * 空值不发；[Iterable] 值按 PHP 括号列表发成重复的 `key[]` 项

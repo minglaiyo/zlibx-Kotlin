@@ -31,10 +31,9 @@ class AuthorRepository @Inject constructor(
         val encoded = URLEncoder.encode(author, "UTF-8")
         val path = "/author/$encoded?page=$page"
         val raw = domainFailover.run { override ->
-            networkClient.get(
+            networkClient.getHtml(
                 urlOrPath = path,
-                headers = mapOf("source" to "android"),
-                parse = { it },
+                headers = mapOf("source" to "android", "Accept" to "text/html"),
                 baseUrlOverride = override,
             )
         }
