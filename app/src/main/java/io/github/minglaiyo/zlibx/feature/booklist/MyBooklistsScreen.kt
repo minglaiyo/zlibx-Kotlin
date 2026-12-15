@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -428,8 +429,10 @@ private fun CoverStrip(card: BooklistCard) {
                     model = shown,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    // 封面互相叠一点：padding 不允许负值，用 offset 实现重叠
+                    // （负 padding 会抛 IllegalArgumentException 崩溃，v0.16.0 事故）。
                     modifier = Modifier
-                        .padding(start = if (index > 0) (-8).dp else 0.dp)
+                        .offset(x = if (index > 0) (-8).dp else 0.dp)
                         .size(width = 28.dp, height = 74.dp)
                         .clip(RoundedCornerShape(4.dp)),
                     loading = {},
