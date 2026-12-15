@@ -20,9 +20,12 @@ import androidx.navigation.navArgument
 import io.github.minglaiyo.zlibx.feature.author.AuthorScreen
 import io.github.minglaiyo.zlibx.feature.author.ui.AuthorViewModel
 import io.github.minglaiyo.zlibx.feature.booklist.BooklistDetailScreen
+import io.github.minglaiyo.zlibx.feature.booklist.MyBooklistsScreen
 import io.github.minglaiyo.zlibx.feature.booklist.RelatedBooklistsScreen
+import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistCard
 import io.github.minglaiyo.zlibx.feature.booklist.data.RelatedBooklist
 import io.github.minglaiyo.zlibx.feature.booklist.ui.BooklistDetailViewModel
+import io.github.minglaiyo.zlibx.feature.booklist.ui.MyBooklistsViewModel
 import io.github.minglaiyo.zlibx.feature.booklist.ui.RelatedBooklistsViewModel
 import io.github.minglaiyo.zlibx.feature.comments.CommentsScreen
 import io.github.minglaiyo.zlibx.feature.feed.FeedScreen
@@ -59,6 +62,10 @@ fun ZlibxApp() {
         navController.navigate(
             "$BOOKLIST_DETAIL_ROUTE/${list.id}/${Uri.encode(list.url)}/${Uri.encode(list.name.ifBlank { "-" })}",
         )
+    }
+    val openBooklistCard: (BooklistCard, Boolean) -> Unit = { card, mine ->
+        val base = "$BOOKLIST_DETAIL_ROUTE/${card.id}/${Uri.encode(card.url)}/${Uri.encode(card.name.ifBlank { "-" })}"
+        navController.navigate(if (mine) "$base?mine=true" else base)
     }
     val currentDestination = backStackEntry?.destination
 
@@ -130,7 +137,15 @@ fun ZlibxApp() {
             composable(TopLevelDestination.FAVORITES.route) {
                 FavoritesScreen(
                     onOpenHistory = { navController.navigate(HISTORY_ROUTE) },
+                    onOpenBooklists = { navController.navigate(MY_BOOKLISTS_ROUTE) },
                     onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
+                )
+            }
+            // 我的书单（我的 / 收藏 / 发现 三个分区）
+            composable(MY_BOOKLISTS_ROUTE) {
+                MyBooklistsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenBooklist = openBooklistCard,
                 )
             }
             composable(TopLevelDestination.SETTINGS.route) {
@@ -205,13 +220,18 @@ fun ZlibxApp() {
                     onOpenBooklist = openBooklist,
                 )
             }
-            // 书单详情（只读；第 1 页 HTML + 后续页 papi）
+            // 书单详情（第 1 页 HTML + 后续页 papi；mine=true 时可移除书）
             composable(
-                route = "$BOOKLIST_DETAIL_ROUTE/{${BooklistDetailViewModel.ARG_ID}}/{${BooklistDetailViewModel.ARG_URL}}/{${BooklistDetailViewModel.ARG_TITLE}}",
+                route = "$BOOKLIST_DETAIL_ROUTE/{${BooklistDetailViewModel.ARG_ID}}/{${BooklistDetailViewModel.ARG_URL}}/{${BooklistDetailViewModel.ARG_TITLE}}?${BooklistDetailViewModel.ARG_MINE}={${BooklistDetailViewModel.ARG_MINE}}",
                 arguments = listOf(
                     navArgument(BooklistDetailViewModel.ARG_ID) { type = NavType.StringType },
                     navArgument(BooklistDetailViewModel.ARG_URL) { type = NavType.StringType },
                     navArgument(BooklistDetailViewModel.ARG_TITLE) { type = NavType.StringType },
+                    navArgument(BooklistDetailViewModel.ARG_MINE) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
                 ),
             ) {
                 BooklistDetailScreen(
@@ -292,6 +312,9 @@ const val BOOKLIST_DETAIL_ROUTE: String = "booklist_detail"
 
 /** 信息流路由前缀：feed/{type}（popular / recent / random）。 */
 const val FEED_ROUTE: String = "feed"
+
+/** 我的书单页路由。 */
+const val MY_BOOKLISTS_ROUTE: String = "my_booklists"
 
 /** 信息流类型参数名（FeedViewModel.ARG_TYPE 的转发，避免直接 import）。 */
 const val FeedViewModel_ARG_TYPE: String = "type"
