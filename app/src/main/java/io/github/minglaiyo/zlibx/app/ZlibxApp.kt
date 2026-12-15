@@ -25,6 +25,8 @@ import io.github.minglaiyo.zlibx.feature.booklist.data.RelatedBooklist
 import io.github.minglaiyo.zlibx.feature.booklist.ui.BooklistDetailViewModel
 import io.github.minglaiyo.zlibx.feature.booklist.ui.RelatedBooklistsViewModel
 import io.github.minglaiyo.zlibx.feature.comments.CommentsScreen
+import io.github.minglaiyo.zlibx.feature.feed.FeedScreen
+import io.github.minglaiyo.zlibx.feature.feed.ui.FeedType
 import io.github.minglaiyo.zlibx.feature.comments.ui.CommentsViewModel
 import io.github.minglaiyo.zlibx.feature.detail.DetailScreen
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
@@ -93,6 +95,7 @@ fun ZlibxApp() {
                         val id = book.id.ifBlank { return@SearchScreen }
                         openDetail(id, hash, book.title)
                     },
+                    onOpenFeed = { navController.navigate("$FEED_ROUTE/${it.routeKey}") },
                 )
             }
             // 带初始查询词的搜索（详情页作者/出版社/分类点击）。
@@ -108,6 +111,19 @@ fun ZlibxApp() {
                         val id = book.id.ifBlank { return@SearchScreen }
                         openDetail(id, hash, book.title)
                     },
+                    onOpenFeed = { navController.navigate("$FEED_ROUTE/${it.routeKey}") },
+                )
+            }
+            // 信息流页：热门 / 最新上架 / 随机推送（type 是路由参数）。
+            composable(
+                route = "$FEED_ROUTE/{${FeedViewModel_ARG_TYPE}}",
+                arguments = listOf(
+                    navArgument(FeedViewModel_ARG_TYPE) { type = NavType.StringType },
+                ),
+            ) {
+                FeedScreen(
+                    onBack = { navController.popBackStack() },
+                    onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
                 )
             }
             composable(TopLevelDestination.LIBRARY.route) { LibraryScreen() }
@@ -273,3 +289,9 @@ const val RELATED_BOOKLISTS_ROUTE: String = "related_booklists"
 
 /** 书单详情路由前缀：booklist_detail/{id}/{url}/{title}。 */
 const val BOOKLIST_DETAIL_ROUTE: String = "booklist_detail"
+
+/** 信息流路由前缀：feed/{type}（popular / recent / random）。 */
+const val FEED_ROUTE: String = "feed"
+
+/** 信息流类型参数名（FeedViewModel.ARG_TYPE 的转发，避免直接 import）。 */
+const val FeedViewModel_ARG_TYPE: String = "type"

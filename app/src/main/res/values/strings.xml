@@ -9,6 +9,9 @@
     <string name="search_source_zlibrary">Z-Library</string>
     <string name="search_source_anna">Anna\'s Archive</string>
     <string name="search_source_libgen">LibGen</string>
+    <string name="feed_popular_title">热门</string>
+    <string name="feed_recent_title">最新上架</string>
+    <string name="feed_random_title">随机推送</string>
     <string name="search_recent">最近搜索</string>
     <string name="search_clear_all">清空</string>
     <string name="search_clear_query">清除搜索框</string>
