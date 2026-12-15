@@ -1,5 +1,9 @@
 package io.github.minglaiyo.zlibx.feature.search
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.animateItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,34 +19,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FiberNew
-import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FiberNew
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,19 +56,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
-import io.github.minglaiyo.zlibx.core.common.toDiagnosticText
-import io.github.minglaiyo.zlibx.core.ui.CoverUrl
+import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
+import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
+import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
+import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
+import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
+import io.github.minglaiyo.zlibx.core.ui.BookCover
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
@@ -71,10 +81,10 @@ import io.github.minglaiyo.zlibx.feature.search.ui.SearchUiState
 import io.github.minglaiyo.zlibx.feature.search.ui.SearchViewModel
 
 /**
- * 搜索页：输入框（+高级搜索筛选入口）+ 三源切换器 + 结果列表。
- * 封面用 Coil 加载（eapi covers CDN 按展示宽度换档位），加载中/
- * 失败回落格式占位格。高级搜索（语言/格式/排序/年份/精确匹配）
- * 只对 Z-Library 源生效。
+ * 搜索页（设计文档 §3.3 / §5.5）：
+ * 大标题 + 搜索框 + 三源单选 + 发现入口 + 状态驱动的结果区。
+ * 首次加载用骨架；搜索框获得焦点只做轻微容器色变化；结果刷新保留
+ * 稳定 key 的列表项，用 animateItem 而非逐项入场动画。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -122,139 +132,122 @@ fun SearchContent(
     modifier: Modifier = Modifier,
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        rememberTopAppBarState(),
+    )
+    val listState = rememberLazyListState()
+
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            LargeTopAppBar(
+                title = {
+                    Text(
+                        stringResource(R.string.search_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Md),
         ) {
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f),
-            placeholder = { Text(stringResource(R.string.search_hint)) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (state.query.isNotEmpty()) {
-                    IconButton(onClick = onClearQuery) {
-                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear_query))
+            item(key = "search-header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppSpacing.ScreenHorizontal)
+                        .animateItem(),
+                ) {
+                    SearchInputRow(
+                        query = state.query,
+                        onQueryChange = onQueryChange,
+                        onSubmit = onSubmit,
+                        onClearQuery = onClearQuery,
+                        filterCount = state.filters.activeCount,
+                        filtersEnabled = state.source == SearchSource.ZLIBRARY,
+                        onOpenFilters = { showFilterSheet = true },
+                    )
+                    Spacer(Modifier.height(AppSpacing.Md))
+                    SourceSelector(selected = state.source, onSelect = onSourceChange)
+                    Spacer(Modifier.height(AppSpacing.Md))
+                    DiscoveryChips(onOpenFeed = onOpenFeed)
+                }
+            }
+
+            when (val status = state.status) {
+                SearchStatus.Idle -> item(key = "recent") {
+                    Column(Modifier.animateItem()) {
+                        RecentSearches(
+                            state = state,
+                            onHistorySearch = onHistorySearch,
+                            onDeleteHistory = onDeleteHistory,
+                            onClearHistory = onClearHistory,
+                        )
                     }
                 }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-        )
-        BadgedBox(
-            badge = {
-                if (state.filters.activeCount > 0) {
-                    Badge { Text(state.filters.activeCount.toString()) }
+
+                SearchStatus.Loading -> item(key = "loading") {
+                    Column(Modifier.animateItem()) {
+                        LoadingState(rows = 5)
+                    }
                 }
-            },
-        ) {
-            IconButton(
-                onClick = { showFilterSheet = true },
-                enabled = state.source == SearchSource.ZLIBRARY,
-            ) {
-                Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.search_filter_open))
+
+                is SearchStatus.Success -> {
+                    if (status.books.isEmpty()) {
+                        item(key = "empty") {
+                            Column(Modifier.animateItem()) {
+                                EmptyState(
+                                    title = stringResource(R.string.search_no_results),
+                                    icon = Icons.Default.Search,
+                                )
+                            }
+                        }
+                    } else {
+                        items(
+                            items = status.books,
+                            key = { book -> "${book.source.name}-${book.id}" },
+                        ) { book ->
+                            BookRow(
+                                book = book,
+                                modifier = Modifier
+                                    .clickable { onBookClick(book) }
+                                    .animateItem(),
+                            )
+                        }
+                        item(key = "load-more") {
+                            LoadMoreRow(
+                                isLoadingMore = state.isLoadingMore,
+                                hasMore = status.hasMore,
+                                onLoadMore = onLoadMore,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                }
+
+                is SearchStatus.Error -> item(key = "error") {
+                    Column(Modifier.animateItem()) {
+                        SearchError(error = status.error, onRetry = onRetry)
+                    }
+                }
             }
-        }
-        }
-        Spacer(Modifier.height(12.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SearchSource.entries.forEachIndexed { index, source ->
-                SegmentedButton(
-                    selected = state.source == source,
-                    onClick = { onSourceChange(source) },
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = SearchSource.entries.size,
-                    ),
-                    // 不放来源图标：三段等宽时图标 + "Anna's Archive" 放不下，
-                    // 文字换行会把中间段撑高、露出直角边框。未选中不占位，
-                    // 选中只显示对勾。
-                    icon = { SegmentedButtonDefaults.Icon(active = state.source == source) },
-                    label = {
-                        Text(
-                            stringResource(sourceLabel(source)),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        // 发现入口：热门 / 最新上架 / 随机推送（与原版首页信息流同源）。
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AssistChip(
-                onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.POPULAR) },
-                label = { Text(stringResource(R.string.feed_popular_title)) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Default.LocalFireDepartment,
-                        contentDescription = null,
-                        Modifier.size(18.dp),
-                    )
-                },
-            )
-            AssistChip(
-                onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.RECENT) },
-                label = { Text(stringResource(R.string.feed_recent_title)) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Default.FiberNew,
-                        contentDescription = null,
-                        Modifier.size(18.dp),
-                    )
-                },
-            )
-            AssistChip(
-                onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.RANDOM) },
-                label = { Text(stringResource(R.string.feed_random_title)) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Default.Shuffle,
-                        contentDescription = null,
-                        Modifier.size(18.dp),
-                    )
-                },
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        when (val status = state.status) {
-            SearchStatus.Idle -> RecentSearches(
-                state = state,
-                onHistorySearch = onHistorySearch,
-                onDeleteHistory = onDeleteHistory,
-                onClearHistory = onClearHistory,
-            )
-            SearchStatus.Loading -> Box(
-                Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
-            is SearchStatus.Success -> BookList(
-                status = status,
-                isLoadingMore = state.isLoadingMore,
-                onLoadMore = onLoadMore,
-                onBookClick = onBookClick,
-            )
-            is SearchStatus.Error -> SearchError(
-                error = status.error,
-                onRetry = onRetry,
-            )
         }
     }
+
     if (showFilterSheet) {
         SearchFilterSheet(
             current = state.filters,
@@ -267,6 +260,110 @@ fun SearchContent(
     }
 }
 
+@Composable
+private fun SearchInputRow(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onClearQuery: () -> Unit,
+    filterCount: Int,
+    filtersEnabled: Boolean,
+    onOpenFilters: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.weight(1f),
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = onClearQuery) {
+                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear_query))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = MaterialTheme.shapes.large,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+        )
+        BadgedBox(
+            badge = {
+                if (filterCount > 0) {
+                    Badge { Text(filterCount.toString()) }
+                }
+            },
+        ) {
+            IconButton(onClick = onOpenFilters, enabled = filtersEnabled) {
+                Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.search_filter_open))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceSelector(selected: SearchSource, onSelect: (SearchSource) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        SearchSource.entries.forEachIndexed { index, source ->
+            SegmentedButton(
+                selected = selected == source,
+                onClick = { onSelect(source) },
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = SearchSource.entries.size,
+                ),
+                icon = { SegmentedButtonDefaults.Icon(active = selected == source) },
+                label = {
+                    Text(
+                        stringResource(sourceLabel(source)),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscoveryChips(
+    onOpenFeed: (io.github.minglaiyo.zlibx.feature.feed.ui.FeedType) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+    ) {
+        AssistChip(
+            onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.POPULAR) },
+            label = { Text(stringResource(R.string.feed_popular_title)) },
+            leadingIcon = {
+                Icon(Icons.Default.LocalFireDepartment, contentDescription = null, Modifier.size(18.dp))
+            },
+        )
+        AssistChip(
+            onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.RECENT) },
+            label = { Text(stringResource(R.string.feed_recent_title)) },
+            leadingIcon = {
+                Icon(Icons.Default.FiberNew, contentDescription = null, Modifier.size(18.dp))
+            },
+        )
+        AssistChip(
+            onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.RANDOM) },
+            label = { Text(stringResource(R.string.feed_random_title)) },
+            leadingIcon = {
+                Icon(Icons.Default.Shuffle, contentDescription = null, Modifier.size(18.dp))
+            },
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecentSearches(
@@ -275,7 +372,11 @@ private fun RecentSearches(
     onDeleteHistory: (String) -> Unit,
     onClearHistory: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = AppSpacing.ScreenHorizontal),
+    ) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -291,91 +392,68 @@ private fun RecentSearches(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        if (state.recentSearches.isEmpty()) {
+        Spacer(Modifier.height(AppSpacing.Sm))
+        AnimatedVisibility(
+            visible = state.recentSearches.isEmpty(),
+            enter = fadeIn(AppMotion.standard()),
+            exit = fadeOut(AppMotion.fast()),
+        ) {
             Text(
                 text = stringResource(R.string.search_empty_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                state.recentSearches.forEach { keyword ->
-                    InputChip(
-                        selected = false,
-                        onClick = { onHistorySearch(keyword) },
-                        label = { Text(keyword) },
-                        leadingIcon = {
-                            Icon(Icons.Default.History, contentDescription = null)
-                        },
-                        trailingIcon = {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = stringResource(R.string.search_delete_history),
-                                modifier = Modifier.clickable { onDeleteHistory(keyword) },
-                            )
-                        },
-                    )
-                }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+        ) {
+            state.recentSearches.forEach { keyword ->
+                InputChip(
+                    selected = false,
+                    onClick = { onHistorySearch(keyword) },
+                    label = { Text(keyword) },
+                    leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.search_delete_history),
+                            modifier = Modifier.clickable { onDeleteHistory(keyword) },
+                        )
+                    },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BookList(
-    status: SearchStatus.Success,
+private fun LoadMoreRow(
     isLoadingMore: Boolean,
+    hasMore: Boolean,
     onLoadMore: () -> Unit,
-    onBookClick: (SearchBook) -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
-    if (status.books.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = stringResource(R.string.search_no_results),
-                style = MaterialTheme.typography.bodyMedium,
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(AppSpacing.Lg),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            isLoadingMore -> CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                strokeWidth = 2.dp,
+            )
+            hasMore -> androidx.compose.material3.Button(onClick = onLoadMore) {
+                Text(stringResource(R.string.search_load_more))
+            }
+            else -> Text(
+                text = stringResource(R.string.search_no_more),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        return
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items(status.books, key = { it.id }) { book ->
-            BookRow(
-                book = book,
-                modifier = Modifier.clickable { onBookClick(book) },
-            )
-        }
-        item {
-            if (isLoadingMore) {
-                Box(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
-            } else if (status.hasMore) {
-                Button(
-                    onClick = onLoadMore,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.search_load_more))
-                }
-            } else {
-                Text(
-                    text = stringResource(R.string.search_no_more),
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }
@@ -383,52 +461,18 @@ private fun BookList(
 @Composable
 private fun BookRow(book: SearchBook, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Sm),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.Md),
     ) {
-        // 封面：eapi 源给的是 covers CDN 原图链接，按 72dp 高换到
-        // 200 档（DPR 3 也不糊）；Anna/LibGen 的外链原样加载。加载
-        // 中/失败回落到格式占位格。
-        val coverModel = CoverUrl.atWidth(book.coverUrl, 200)
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            shape = MaterialTheme.shapes.small,
-            modifier = Modifier.size(width = 48.dp, height = 72.dp),
-        ) {
-            if (coverModel == null) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = book.format?.uppercase() ?: "—",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                SubcomposeAsyncImage(
-                    model = coverModel,
-                    contentDescription = null,
-                    modifier = Modifier.size(width = 48.dp, height = 72.dp),
-                    loading = {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = book.format?.uppercase() ?: "—",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    error = {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = book.format?.uppercase() ?: "—",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                )
-            }
-        }
+        BookCover(
+            coverUrl = book.coverUrl,
+            extension = book.format,
+            contentDescription = null,
+            widthDp = 200,
+            modifier = Modifier.size(width = 56.dp, height = 80.dp),
+        )
         Column(Modifier.weight(1f)) {
             Text(
                 text = book.title,
@@ -440,15 +484,6 @@ private fun BookRow(book: SearchBook, modifier: Modifier = Modifier) {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            book.publisher?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -470,39 +505,16 @@ private fun BookRow(book: SearchBook, modifier: Modifier = Modifier) {
 
 @Composable
 private fun SearchError(error: AppError, onRetry: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = stringResource(errorMessageRes(error)),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        // 明文诊断（测试版约定）：类型 + 服务端原文 + HTTP 码。
-        error?.let {
-            Text(
-                text = it.toDiagnosticText(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Button(onClick = onRetry) {
-            Text(stringResource(R.string.search_retry))
-        }
-    }
+    ErrorState(
+        message = stringResource(errorMessageRes(error)),
+        retryText = stringResource(R.string.search_retry),
+        onRetry = onRetry,
+    )
 }
 
 private fun errorMessageRes(error: AppError): Int = when (error) {
     is AppError.Network -> when (error.kind) {
         NetworkKind.TIMEOUT -> R.string.search_error_timeout
-        // NO_ROUTE（域名解析失败）与 IO（连接被拒/重置等）分开提示：
-        // 多半是当前来源的线路域名不可达，不是手机没网。
         NetworkKind.NO_ROUTE -> R.string.search_error_dns
         NetworkKind.IO -> R.string.search_error_connect
         NetworkKind.SERVER, NetworkKind.RATE_LIMITED -> R.string.search_error_server
@@ -518,4 +530,3 @@ private fun sourceLabel(source: SearchSource): Int = when (source) {
     SearchSource.ANNA -> R.string.search_source_anna
     SearchSource.LIBGEN -> R.string.search_source_libgen
 }
-

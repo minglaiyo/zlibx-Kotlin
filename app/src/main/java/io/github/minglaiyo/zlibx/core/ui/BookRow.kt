@@ -1,17 +1,14 @@
 package io.github.minglaiyo.zlibx.core.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,12 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
-import java.util.Locale
+import io.github.minglaiyo.zlibx.core.designsystem.AppSizes
+import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 
 /**
- * 收藏/浏览历史/相似书籍共用的列表行卡：封面缩略图（200 档）+
- * 标题/作者/元信息副行。与原版 book_list_tile 同一信息层级。
+ * 收藏/浏览历史/相似书籍共用的列表行（设计文档 §4.1）：
+ * 固定封面比例（60×88dp）、标题两行、作者与元信息次级显示、尾部操作。
+ * 高度由内容决定，不固定整行；滚动期间不播放封面入场动画。
  */
 @Composable
 fun BookListRow(
@@ -41,16 +39,25 @@ fun BookListRow(
         modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.RowVertical),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.Md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverThumb(coverUrl, extension, Modifier.size(width = 48.dp, height = 68.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        BookCover(
+            coverUrl = coverUrl,
+            extension = extension,
+            contentDescription = null, // 标题已在行内朗读，避免 TalkBack 重复
+            widthDp = 200,
+            modifier = Modifier.size(width = AppSizes.CoverWidth, height = AppSizes.CoverHeight),
+        )
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Xs),
+        ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -77,7 +84,7 @@ fun BookListRow(
     }
 }
 
-/** 网格卡：封面 + 两行标题 + 一行元信息（收藏/相似网格视图）。 */
+/** 网格卡：封面 + 两行标题 + 一行元信息（收藏/相似/信息流视图）。 */
 @Composable
 fun BookGridCard(
     title: String,
@@ -90,73 +97,32 @@ fun BookGridCard(
     Column(
         modifier = modifier
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(AppSpacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
     ) {
-        CoverThumb(coverUrl, extension, Modifier.fillMaxWidth().height(150.dp))
+        BookCover(
+            coverUrl = coverUrl,
+            extension = extension,
+            contentDescription = null,
+            widthDp = 300,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(160.dp),
+        )
         Text(
             text = title,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         if (metaLine.isNotBlank()) {
             Text(
                 text = metaLine,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/** 封面缩略图；加载中/失败/无链接回落格式占位格。 */
-@Composable
-private fun CoverThumb(
-    coverUrl: String?,
-    extension: String?,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shape = MaterialTheme.shapes.small,
-        modifier = modifier,
-    ) {
-        val model = CoverUrl.atWidth(coverUrl, 200)
-        if (model == null) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = extension?.uppercase(Locale.ROOT) ?: "—",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            SubcomposeAsyncImage(
-                model = model,
-                contentDescription = null,
-                modifier = modifier,
-                loading = {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = extension?.uppercase(Locale.ROOT) ?: "—",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                error = {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = extension?.uppercase(Locale.ROOT) ?: "—",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
             )
         }
     }

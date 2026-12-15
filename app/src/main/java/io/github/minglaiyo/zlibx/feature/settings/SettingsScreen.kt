@@ -20,17 +20,22 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,9 +43,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,6 +55,7 @@ import io.github.minglaiyo.zlibx.BuildConfig
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.datastore.AppSettings
 import io.github.minglaiyo.zlibx.core.datastore.ThemeMode
+import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 
 @Composable
 fun SettingsScreen(
@@ -81,7 +89,11 @@ fun SettingsScreen(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * 设置页（设计文档 §3.3）：标准 Settings 列表结构——分区标题 + 行，
+ * 不把每项包进 Card。分组：账号与服务 / 下载 / 阅读偏好 / 外观 / 网络 / 关于。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsContent(
     settings: AppSettings,
@@ -102,367 +114,361 @@ fun SettingsContent(
     onOpenDiagnostics: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 24.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.nav_settings),
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Spacer(Modifier.height(24.dp))
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        rememberTopAppBarState(),
+    )
 
-        AccountSection(
-            session = session,
-            authUi = authUi,
-            onLogin = onLogin,
-            onLogout = onLogout,
-            onImportCookie = onImportCookie,
-        )
-        Spacer(Modifier.height(24.dp))
-
-        MirrorSection(
-            mirrorUi = mirrorUi,
-            onPin = onPinMirror,
-            onUnpin = onUnpinMirror,
-        )
-        Spacer(Modifier.height(24.dp))
-
-        SectionTitle(stringResource(R.string.settings_appearance))
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.selectableGroup()) {
-                ThemeOption(
-                    label = stringResource(R.string.settings_theme_system),
-                    selected = settings.themeMode == ThemeMode.SYSTEM,
-                    onSelect = { onThemeModeChange(ThemeMode.SYSTEM) },
-                )
-                ThemeOption(
-                    label = stringResource(R.string.settings_theme_light),
-                    selected = settings.themeMode == ThemeMode.LIGHT,
-                    onSelect = { onThemeModeChange(ThemeMode.LIGHT) },
-                )
-                ThemeOption(
-                    label = stringResource(R.string.settings_theme_dark),
-                    selected = settings.themeMode == ThemeMode.DARK,
-                    onSelect = { onThemeModeChange(ThemeMode.DARK) },
-                )
-                HorizontalDivider()
-                SwitchRow(
-                    title = stringResource(R.string.settings_dynamic_color),
-                    summary = stringResource(R.string.settings_dynamic_color_summary),
-                    checked = settings.dynamicColor,
-                    onCheckedChange = onDynamicColorChange,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-        SectionTitle(stringResource(R.string.settings_download))
-        Card(modifier = Modifier.fillMaxWidth()) {
-            SwitchRow(
-                title = stringResource(R.string.settings_wifi_only),
-                summary = stringResource(R.string.settings_wifi_only_summary),
-                checked = settings.wifiOnlyDownloads,
-                onCheckedChange = onWifiOnlyChange,
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            LargeTopAppBar(
+                title = {
+                    Text(
+                        stringResource(R.string.nav_settings),
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
             )
-        }
-
-        Spacer(Modifier.height(24.dp))
-        SectionTitle(stringResource(R.string.settings_blocked_keywords))
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_blocked_keywords_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                var newKeyword by remember { mutableStateOf("") }
-                fun submit() {
-                    val keyword = newKeyword.trim()
-                    if (keyword.isNotEmpty()) {
-                        onAddBlockedKeyword(keyword)
-                        newKeyword = ""
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = newKeyword,
-                        onValueChange = { newKeyword = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text(stringResource(R.string.settings_blocked_keyword_hint)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { submit() }),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = ::submit) {
-                        Text(stringResource(R.string.settings_blocked_keyword_add))
-                    }
-                }
-                if (blockedKeywords.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        blockedKeywords.forEach { keyword ->
-                            InputChip(
-                                selected = false,
-                                onClick = { onRemoveBlockedKeyword(keyword) },
-                                label = { Text(keyword) },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = stringResource(
-                                            R.string.settings_blocked_keyword_remove,
-                                        ),
-                                        modifier = Modifier.clickable {
-                                            onRemoveBlockedKeyword(keyword)
-                                        },
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-        SectionTitle(stringResource(R.string.settings_network))
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenDiagnostics)
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_diagnostics),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_diagnostics_summary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = "›",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            // 账号与服务
+            SettingsGroup(stringResource(R.string.settings_account)) {
+                AccountRows(
+                    session = session,
+                    authUi = authUi,
+                    onLogin = onLogin,
+                    onLogout = onLogout,
+                    onImportCookie = onImportCookie,
                 )
             }
-        }
 
-        Spacer(Modifier.height(24.dp))
-        SectionTitle(stringResource(R.string.settings_about))
+            // 线路
+            SettingsGroup(stringResource(R.string.settings_mirror_title)) {
+                MirrorRows(mirrorUi = mirrorUi, onPin = onPinMirror, onUnpin = onUnpinMirror)
+            }
+
+            // 外观
+            SettingsGroup(stringResource(R.string.settings_appearance)) {
+                Column(Modifier.selectableGroup()) {
+                    ThemeOption(
+                        label = stringResource(R.string.settings_theme_system),
+                        selected = settings.themeMode == ThemeMode.SYSTEM,
+                        onSelect = { onThemeModeChange(ThemeMode.SYSTEM) },
+                    )
+                    ThemeOption(
+                        label = stringResource(R.string.settings_theme_light),
+                        selected = settings.themeMode == ThemeMode.LIGHT,
+                        onSelect = { onThemeModeChange(ThemeMode.LIGHT) },
+                    )
+                    ThemeOption(
+                        label = stringResource(R.string.settings_theme_dark),
+                        selected = settings.themeMode == ThemeMode.DARK,
+                        onSelect = { onThemeModeChange(ThemeMode.DARK) },
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    SwitchRow(
+                        title = stringResource(R.string.settings_dynamic_color),
+                        summary = stringResource(R.string.settings_dynamic_color_summary),
+                        checked = settings.dynamicColor,
+                        onCheckedChange = onDynamicColorChange,
+                    )
+                }
+            }
+
+            // 下载
+            SettingsGroup(stringResource(R.string.settings_download)) {
+                SwitchRow(
+                    title = stringResource(R.string.settings_wifi_only),
+                    summary = stringResource(R.string.settings_wifi_only_summary),
+                    checked = settings.wifiOnlyDownloads,
+                    onCheckedChange = onWifiOnlyChange,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                BlockedKeywordsRow(
+                    keywords = blockedKeywords,
+                    onAdd = onAddBlockedKeyword,
+                    onRemove = onRemoveBlockedKeyword,
+                )
+            }
+
+            // 网络
+            SettingsGroup(stringResource(R.string.settings_network)) {
+                NavigationRow(
+                    title = stringResource(R.string.settings_diagnostics),
+                    summary = stringResource(R.string.settings_diagnostics_summary),
+                    onClick = onOpenDiagnostics,
+                )
+            }
+
+            // 关于
+            SettingsGroup(stringResource(R.string.settings_about)) {
+                InfoRow(title = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
+                InfoRow(title = stringResource(R.string.settings_stage))
+            }
+
+            Spacer(Modifier.height(AppSpacing.Huge))
+        }
+    }
+}
+
+/** 设置分区：小标题 + 一组行，行间用细分割线，不用 Card。 */
+@Composable
+private fun SettingsGroup(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Column {
         Text(
-            text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(
+                horizontal = AppSpacing.ScreenHorizontal,
+                vertical = AppSpacing.Md,
+            ),
         )
-        Text(
-            text = stringResource(R.string.settings_stage),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
+        content()
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant,
+            thickness = 0.5.dp,
         )
     }
 }
 
-/** 账号区块：未登录显示登录表单；已登录显示账号信息与退出。 */
 @Composable
-private fun AccountSection(
+private fun AccountRows(
     session: io.github.minglaiyo.zlibx.core.auth.SessionSnapshot?,
     authUi: io.github.minglaiyo.zlibx.feature.settings.AuthUiState,
     onLogin: (String, String) -> Unit,
     onLogout: () -> Unit,
-    onImportCookie: (String) -> Unit = {},
+    onImportCookie: (String) -> Unit,
 ) {
-    SectionTitle(stringResource(R.string.settings_account))
-    Card(modifier = Modifier.fillMaxWidth()) {
-        if (session != null) {
-            Column(Modifier.padding(16.dp)) {
+    if (session != null) {
+        InfoRow(title = session.name.ifEmpty { session.email }, summary = session.email.takeIf { it != session.name })
+        session.downloadsLeft?.let {
+            InfoRow(title = stringResource(R.string.settings_account_downloads_left, it))
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onLogout)
+                .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Md),
+        ) {
+            Text(
+                stringResource(R.string.settings_account_logout),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    } else {
+        var email by remember { mutableStateOf("") }
+        var password by remember { mutableStateOf("") }
+        Column(Modifier.padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Sm)) {
+            Text(
+                text = stringResource(R.string.settings_account_login_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(AppSpacing.Md))
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.settings_account_email)) },
+                singleLine = true,
+                enabled = !authUi.loggingIn,
+                shape = MaterialTheme.shapes.medium,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            )
+            Spacer(Modifier.height(AppSpacing.Sm))
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.settings_account_password)) },
+                singleLine = true,
+                enabled = !authUi.loggingIn,
+                shape = MaterialTheme.shapes.medium,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = { if (email.isNotBlank() && password.isNotBlank()) onLogin(email, password) },
+                ),
+            )
+            authUi.error?.let {
                 Text(
-                    text = session.name.ifEmpty { session.email },
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                if (session.email.isNotEmpty() && session.name.isNotEmpty()) {
-                    Text(
-                        text = session.email,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                session.downloadsLeft?.let {
-                    Text(
-                        text = stringResource(R.string.settings_account_downloads_left, it),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onLogout) {
-                    Text(stringResource(R.string.settings_account_logout))
-                }
-            }
-        } else {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_account_login_summary),
+                    text = it,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = AppSpacing.Sm),
                 )
-                Spacer(Modifier.height(12.dp))
-                var email by remember { mutableStateOf("") }
-                var password by remember { mutableStateOf("") }
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.settings_account_email)) },
-                    singleLine = true,
-                    enabled = !authUi.loggingIn,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.settings_account_password)) },
-                    singleLine = true,
-                    enabled = !authUi.loggingIn,
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = { if (email.isNotBlank() && password.isNotBlank()) onLogin(email, password) },
+            }
+            Spacer(Modifier.height(AppSpacing.Md))
+            Button(
+                onClick = { onLogin(email, password) },
+                enabled = !authUi.loggingIn && email.isNotBlank() && password.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    stringResource(
+                        if (authUi.loggingIn) R.string.settings_account_logging_in
+                        else R.string.settings_account_login,
                     ),
                 )
-                authUi.error?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = { onLogin(email, password) },
-                    enabled = !authUi.loggingIn && email.isNotBlank() && password.isNotBlank(),
-                ) {
-                    Text(
-                        stringResource(
-                            if (authUi.loggingIn) R.string.settings_account_logging_in
-                            else R.string.settings_account_login,
-                        ),
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
+            }
+            Spacer(Modifier.height(AppSpacing.Lg))
+            Text(
+                text = stringResource(R.string.settings_account_cookie_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(AppSpacing.Sm))
+            var cookieText by remember { mutableStateOf("") }
+            OutlinedTextField(
+                value = cookieText,
+                onValueChange = { cookieText = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.settings_account_cookie_hint)) },
+                minLines = 2,
+                enabled = !authUi.loggingIn,
+                shape = MaterialTheme.shapes.medium,
+            )
+            Spacer(Modifier.height(AppSpacing.Sm))
+            OutlinedButton(
+                onClick = { onImportCookie(cookieText); cookieText = "" },
+                enabled = !authUi.loggingIn && cookieText.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(
-                    text = stringResource(R.string.settings_account_cookie_title),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    stringResource(
+                        if (authUi.loggingIn) R.string.settings_account_cookie_importing
+                        else R.string.settings_account_cookie_import,
+                    ),
                 )
-                Spacer(Modifier.height(8.dp))
-                var cookieText by remember { mutableStateOf("") }
-                OutlinedTextField(
-                    value = cookieText,
-                    onValueChange = { cookieText = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.settings_account_cookie_hint)) },
-                    minLines = 2,
-                    enabled = !authUi.loggingIn,
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        onImportCookie(cookieText)
-                        cookieText = ""
-                    },
-                    enabled = !authUi.loggingIn && cookieText.isNotBlank(),
-                ) {
-                    Text(
-                        stringResource(
-                            if (authUi.loggingIn) R.string.settings_account_cookie_importing
-                            else R.string.settings_account_cookie_import,
-                        ),
-                    )
-                }
             }
         }
     }
 }
 
-/** 线路区块：显示当前域名与固定态，支持手动固定 / 恢复自动。 */
 @Composable
-private fun MirrorSection(
+private fun MirrorRows(
     mirrorUi: io.github.minglaiyo.zlibx.feature.settings.MirrorUiState,
     onPin: (String) -> Unit,
     onUnpin: () -> Unit,
 ) {
-    SectionTitle(stringResource(R.string.settings_mirror_title))
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            val host = mirrorUi.baseUrl
-                .removePrefix("https://")
-                .substringBefore('/')
+    val host = mirrorUi.baseUrl.removePrefix("https://").substringBefore('/')
+    InfoRow(
+        title = stringResource(R.string.settings_mirror_current, host),
+        summary = stringResource(
+            if (mirrorUi.pinned) R.string.settings_mirror_pinned else R.string.settings_mirror_auto,
+        ),
+    )
+    Column(Modifier.padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Sm)) {
+        var input by remember { mutableStateOf("") }
+        OutlinedTextField(
+            value = input,
+            onValueChange = { input = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.settings_mirror_hint)) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+        )
+        if (mirrorUi.invalid) {
             Text(
-                text = stringResource(R.string.settings_mirror_current, host),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                text = stringResource(
-                    if (mirrorUi.pinned) R.string.settings_mirror_pinned
-                    else R.string.settings_mirror_auto,
-                ),
+                text = stringResource(R.string.settings_mirror_invalid),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = AppSpacing.Xs),
             )
-            Spacer(Modifier.height(12.dp))
-            var input by remember { mutableStateOf("") }
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.settings_mirror_hint)) },
-                singleLine = true,
-            )
-            if (mirrorUi.invalid) {
-                Text(
-                    text = stringResource(R.string.settings_mirror_invalid),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+        }
+        Spacer(Modifier.height(AppSpacing.Sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.Md)) {
+            Button(onClick = { onPin(input); input = "" }, enabled = input.isNotBlank()) {
+                Text(stringResource(R.string.settings_mirror_set))
             }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = {
-                        onPin(input)
-                        input = ""
-                    },
-                    enabled = input.isNotBlank(),
-                ) {
-                    Text(stringResource(R.string.settings_mirror_set))
+            if (mirrorUi.pinned) {
+                OutlinedButton(onClick = onUnpin) {
+                    Text(stringResource(R.string.settings_mirror_unpin))
                 }
-                if (mirrorUi.pinned) {
-                    OutlinedButton(onClick = onUnpin) {
-                        Text(stringResource(R.string.settings_mirror_unpin))
-                    }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BlockedKeywordsRow(
+    keywords: List<String>,
+    onAdd: (String) -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    Column(Modifier.padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Md)) {
+        Text(
+            text = stringResource(R.string.settings_blocked_keywords),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            text = stringResource(R.string.settings_blocked_keywords_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(AppSpacing.Md))
+        var newKeyword by remember { mutableStateOf("") }
+        fun submit() {
+            val keyword = newKeyword.trim()
+            if (keyword.isNotEmpty()) {
+                onAdd(keyword)
+                newKeyword = ""
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = newKeyword,
+                onValueChange = { newKeyword = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text(stringResource(R.string.settings_blocked_keyword_hint)) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+            )
+            Spacer(Modifier.width(AppSpacing.Sm))
+            Button(onClick = ::submit) {
+                Text(stringResource(R.string.settings_blocked_keyword_add))
+            }
+        }
+        if (keywords.isNotEmpty()) {
+            Spacer(Modifier.height(AppSpacing.Md))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+            ) {
+                keywords.forEach { keyword ->
+                    InputChip(
+                        selected = false,
+                        onClick = { onRemove(keyword) },
+                        label = { Text(keyword) },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.settings_blocked_keyword_remove),
+                            )
+                        },
+                    )
                 }
             }
         }
@@ -470,33 +476,62 @@ private fun MirrorSection(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(bottom = 8.dp),
-    )
+private fun NavigationRow(title: String, summary: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            Icons.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
-private fun ThemeOption(
-    label: String,
-    selected: Boolean,
-    onSelect: () -> Unit,
-) {
+private fun InfoRow(title: String, summary: String? = null) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Md),
+    ) {
+        Text(text = title, style = MaterialTheme.typography.bodyLarge)
+        if (!summary.isNullOrBlank()) {
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeOption(label: String, selected: Boolean, onSelect: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(start = 16.dp),
+            modifier = Modifier.padding(start = AppSpacing.Lg),
         )
     }
 }
@@ -511,7 +546,7 @@ private fun SwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
