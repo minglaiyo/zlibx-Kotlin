@@ -11,9 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.GridView
@@ -44,6 +44,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.minglaiyo.zlibx.core.ui.BookGridCard
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
+import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
 import io.github.minglaiyo.zlibx.feature.feed.ui.FeedUiState
 import io.github.minglaiyo.zlibx.feature.feed.ui.FeedType
 import io.github.minglaiyo.zlibx.feature.feed.ui.FeedViewModel
@@ -154,13 +155,14 @@ private fun FeedContent(
             modifier = Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            items(state.books, key = { "${it.id}-${it.format ?: ""}" }) { book ->
+            itemsIndexed(state.books, key = { _, book -> "${book.id}-${book.format ?: ""}" }) { index, book ->
                 BookGridCard(
                     title = book.title,
                     metaLine = book.metaLine,
                     coverUrl = book.coverUrl,
                     extension = book.format,
                     onClick = click(book),
+                    modifier = Modifier.staggerEntrance(index),
                 )
             }
             if (state.loadingMore) {
@@ -174,7 +176,7 @@ private fun FeedContent(
         }
     } else {
         LazyColumn(Modifier.fillMaxSize()) {
-            items(state.books, key = { "${it.id}-${it.format ?: ""}" }) { book ->
+            itemsIndexed(state.books, key = { _, book -> "${book.id}-${book.format ?: ""}" }) { index, book ->
                 BookListRow(
                     title = book.title,
                     author = book.author,
@@ -182,6 +184,7 @@ private fun FeedContent(
                     coverUrl = book.coverUrl,
                     extension = book.format,
                     onClick = click(book),
+                    modifier = Modifier.staggerEntrance(index),
                 )
             }
             if (state.loadingMore) {

@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.search
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,7 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -58,6 +59,9 @@ import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.minglaiyo.zlibx.core.designsystem.pressScale
+import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
@@ -136,6 +140,8 @@ fun SearchContent(
             value = state.query,
             onValueChange = onQueryChange,
             modifier = Modifier.weight(1f),
+            // MD3E 搜索框全圆角 pill。
+            shape = RoundedCornerShape(percent = 50),
             placeholder = { Text(stringResource(R.string.search_hint)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
@@ -346,10 +352,14 @@ private fun BookList(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(status.books, key = { it.id }) { book ->
+        itemsIndexed(status.books, key = { _, book -> book.id }) { index, book ->
+            val interactionSource = remember { MutableInteractionSource() }
             BookRow(
                 book = book,
-                modifier = Modifier.clickable { onBookClick(book) },
+                modifier = Modifier
+                    .staggerEntrance(index)
+                    .pressScale(interactionSource)
+                    .clickable(interactionSource = interactionSource, indication = null) { onBookClick(book) },
             )
         }
         item {
@@ -382,8 +392,16 @@ private fun BookList(
 
 @Composable
 private fun BookRow(book: SearchBook, modifier: Modifier = Modifier) {
+    // MD3E 卡片：tonal surface + large 大圆角（按压反馈在调用方 modifier）。
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier.fillMaxWidth(),
+    ) {
     Row(
-        modifier.fillMaxWidth(),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 封面：eapi 源给的是 covers CDN 原图链接，按 72dp 高换到
@@ -392,7 +410,7 @@ private fun BookRow(book: SearchBook, modifier: Modifier = Modifier) {
         val coverModel = CoverUrl.atWidth(book.coverUrl, 200)
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            shape = MaterialTheme.shapes.small,
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.size(width = 48.dp, height = 72.dp),
         ) {
             if (coverModel == null) {
@@ -465,6 +483,7 @@ private fun BookRow(book: SearchBook, modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
     }
 }
 

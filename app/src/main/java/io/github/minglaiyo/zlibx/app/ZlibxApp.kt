@@ -1,14 +1,26 @@
 package io.github.minglaiyo.zlibx.app
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavType
@@ -69,23 +81,53 @@ fun ZlibxApp() {
     }
     val currentDestination = backStackEntry?.destination
 
+    // MD3 Expressive 动效 token：转场与底栏选中动画统一取主题 motionScheme。
+    val motionScheme = MaterialTheme.motionScheme
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                TopLevelDestination.entries.forEach { destination ->
-                    val selected = currentDestination?.hierarchy?.any { it.route == destination.route } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(destination.icon, contentDescription = null) },
-                        label = { Text(stringResource(destination.labelRes)) },
-                    )
+            // MD3E 浮动工具栏式底栏：tonal 浮岛 + extraLarge 大圆角，
+            // 与内容留边距；内部仍是 NavigationBar，导航行为不变。
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    shadowElevation = 6.dp,
+                ) {
+                    NavigationBar(containerColor = Color.Transparent) {
+                        TopLevelDestination.entries.forEach { destination ->
+                            val selected = currentDestination?.hierarchy?.any { it.route == destination.route } == true
+                            val iconScale by animateFloatAsState(
+                                targetValue = if (selected) 1.18f else 1f,
+                                animationSpec = motionScheme.fastSpatialSpec(),
+                                label = "navIconScale",
+                            )
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(destination.route) {
+                                        popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    Icon(
+                                        destination.icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        },
+                                    )
+                                },
+                                label = { Text(stringResource(destination.labelRes)) },
+                            )
+                        }
+                    }
                 }
             }
         },
@@ -94,6 +136,23 @@ fun ZlibxApp() {
             navController = navController,
             startDestination = TopLevelDestination.SEARCH.route,
             modifier = Modifier.padding(innerPadding),
+            // MD3E fade-through 转场：淡入 + 轻微缩放，spring 物理曲线。
+            enterTransition = {
+                fadeIn(motionScheme.defaultEffectsSpec()) +
+                    scaleIn(motionScheme.defaultSpatialSpec(), initialScale = 0.96f)
+            },
+            exitTransition = {
+                fadeOut(motionScheme.fastEffectsSpec()) +
+                    scaleOut(motionScheme.fastSpatialSpec(), targetScale = 1.02f)
+            },
+            popEnterTransition = {
+                fadeIn(motionScheme.defaultEffectsSpec()) +
+                    scaleIn(motionScheme.defaultSpatialSpec(), initialScale = 1.02f)
+            },
+            popExitTransition = {
+                fadeOut(motionScheme.fastEffectsSpec()) +
+                    scaleOut(motionScheme.fastSpatialSpec(), targetScale = 0.96f)
+            },
         ) {
             composable(TopLevelDestination.SEARCH.route) {
                 SearchScreen(
