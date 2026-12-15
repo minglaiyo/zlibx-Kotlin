@@ -177,10 +177,11 @@
     <string name="comments_like">点赞</string>
     <string name="comments_delete">删除</string>
     <string name="comments_delete_confirm">确定删除这条评论？</string>
-    <string name="comments_too_short">评论至少需要 3 个字符</string>
+    <string name="comments_too_short">评论至少需要 4 个字符</string>
     <string name="comments_post_failed">发表失败，请重试</string>
     <string name="comments_like_failed">点赞失败，请重试</string>
     <string name="comments_load_failed">评论加载失败</string>
+    <string name="comments_need_login">登录后才能查看评论</string>
 
     <!-- 作者页 -->
     <string name="author_title">作者作品</string>
@@ -201,6 +202,11 @@
     <!-- 关联书单 -->
     <string name="related_booklists_title">关联书单</string>
     <string name="related_booklists_empty">这本书还没有被收录进公开书单</string>
+    <string name="related_booklists_failed">关联书单加载失败</string>
+    <string name="booklist_books_count">%1$d 本书</string>
+    <string name="booklist_detail_title">书单</string>
+    <string name="booklist_detail_load_failed">书单加载失败</string>
+    <string name="booklist_detail_empty">这个书单还是空的</string>
 
     <!-- 阅读器 -->
     <string name="reader_refresh">刷新</string>

@@ -19,6 +19,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.minglaiyo.zlibx.feature.author.AuthorScreen
 import io.github.minglaiyo.zlibx.feature.author.ui.AuthorViewModel
+import io.github.minglaiyo.zlibx.feature.booklist.BooklistDetailScreen
+import io.github.minglaiyo.zlibx.feature.booklist.RelatedBooklistsScreen
+import io.github.minglaiyo.zlibx.feature.booklist.data.RelatedBooklist
+import io.github.minglaiyo.zlibx.feature.booklist.ui.BooklistDetailViewModel
+import io.github.minglaiyo.zlibx.feature.booklist.ui.RelatedBooklistsViewModel
 import io.github.minglaiyo.zlibx.feature.comments.CommentsScreen
 import io.github.minglaiyo.zlibx.feature.comments.ui.CommentsViewModel
 import io.github.minglaiyo.zlibx.feature.detail.DetailScreen
@@ -39,6 +44,20 @@ import android.net.Uri
 fun ZlibxApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
+    val openDetail: (String, String, String?) -> Unit = { id, hash, title ->
+        val base = "$DETAIL_ROUTE/$id/${Uri.encode(hash)}"
+        val route = if (title.isNullOrBlank()) {
+            base
+        } else {
+            "$base?${DetailViewModel.ARG_TITLE}=${Uri.encode(title)}"
+        }
+        navController.navigate(route)
+    }
+    val openBooklist: (RelatedBooklist) -> Unit = { list ->
+        navController.navigate(
+            "$BOOKLIST_DETAIL_ROUTE/${list.id}/${Uri.encode(list.url)}/${Uri.encode(list.name.ifBlank { "-" })}",
+        )
+    }
     val currentDestination = backStackEntry?.destination
 
     Scaffold(
@@ -72,7 +91,7 @@ fun ZlibxApp() {
                     onBookClick = { book ->
                         val hash = book.hash ?: return@SearchScreen
                         val id = book.id.ifBlank { return@SearchScreen }
-                        navController.navigate("$DETAIL_ROUTE/$id/${Uri.encode(hash)}")
+                        openDetail(id, hash, book.title)
                     },
                 )
             }
@@ -87,7 +106,7 @@ fun ZlibxApp() {
                     onBookClick = { book ->
                         val hash = book.hash ?: return@SearchScreen
                         val id = book.id.ifBlank { return@SearchScreen }
-                        navController.navigate("$DETAIL_ROUTE/$id/${Uri.encode(hash)}")
+                        openDetail(id, hash, book.title)
                     },
                 )
             }
@@ -95,9 +114,7 @@ fun ZlibxApp() {
             composable(TopLevelDestination.FAVORITES.route) {
                 FavoritesScreen(
                     onOpenHistory = { navController.navigate(HISTORY_ROUTE) },
-                    onBookClick = { bookId, hash ->
-                        navController.navigate("$DETAIL_ROUTE/$bookId/${Uri.encode(hash)}")
-                    },
+                    onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
                 )
             }
             composable(TopLevelDestination.SETTINGS.route) {
@@ -109,9 +126,7 @@ fun ZlibxApp() {
             composable(HISTORY_ROUTE) {
                 ViewHistoryScreen(
                     onBack = { navController.popBackStack() },
-                    onBookClick = { bookId, hash ->
-                        navController.navigate("$DETAIL_ROUTE/$bookId/${Uri.encode(hash)}")
-                    },
+                    onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
                 )
             }
             composable(
@@ -124,9 +139,7 @@ fun ZlibxApp() {
             ) {
                 SimilarScreen(
                     onBack = { navController.popBackStack() },
-                    onBookClick = { bookId, hash ->
-                        navController.navigate("$DETAIL_ROUTE/$bookId/${Uri.encode(hash)}")
-                    },
+                    onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
                 )
             }
             // 评论页
@@ -148,9 +161,7 @@ fun ZlibxApp() {
             ) {
                 AuthorScreen(
                     onBack = { navController.popBackStack() },
-                    onBookClick = { bookId, hash ->
-                        navController.navigate("$DETAIL_ROUTE/$bookId/${Uri.encode(hash)}")
-                    },
+                    onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
                     onSearchAuthor = { author ->
                         navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(author)}")
                     },
@@ -166,11 +177,42 @@ fun ZlibxApp() {
             ) {
                 ReaderScreen(onBack = { navController.popBackStack() })
             }
+            // 关联书单落地页（解析书页 HTML 的 .related-booklists-block）
             composable(
-                route = "$DETAIL_ROUTE/{${DetailViewModel.ARG_ID}}/{${DetailViewModel.ARG_HASH}}",
+                route = "$RELATED_BOOKLISTS_ROUTE/{${RelatedBooklistsViewModel.ARG_HREF}}",
+                arguments = listOf(
+                    navArgument(RelatedBooklistsViewModel.ARG_HREF) { type = NavType.StringType },
+                ),
+            ) {
+                RelatedBooklistsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenBooklist = openBooklist,
+                )
+            }
+            // 书单详情（只读；第 1 页 HTML + 后续页 papi）
+            composable(
+                route = "$BOOKLIST_DETAIL_ROUTE/{${BooklistDetailViewModel.ARG_ID}}/{${BooklistDetailViewModel.ARG_URL}}/{${BooklistDetailViewModel.ARG_TITLE}}",
+                arguments = listOf(
+                    navArgument(BooklistDetailViewModel.ARG_ID) { type = NavType.StringType },
+                    navArgument(BooklistDetailViewModel.ARG_URL) { type = NavType.StringType },
+                    navArgument(BooklistDetailViewModel.ARG_TITLE) { type = NavType.StringType },
+                ),
+            ) {
+                BooklistDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onBookClick = { id, hash, title -> openDetail(id, hash, title) },
+                )
+            }
+            composable(
+                route = "$DETAIL_ROUTE/{${DetailViewModel.ARG_ID}}/{${DetailViewModel.ARG_HASH}}?${DetailViewModel.ARG_TITLE}={${DetailViewModel.ARG_TITLE}}",
                 arguments = listOf(
                     navArgument(DetailViewModel.ARG_ID) { type = NavType.StringType },
                     navArgument(DetailViewModel.ARG_HASH) { type = NavType.StringType },
+                    navArgument(DetailViewModel.ARG_TITLE) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
                 ),
             ) {
                 DetailScreen(
@@ -179,19 +221,13 @@ fun ZlibxApp() {
                         navController.navigate("$SIMILAR_ROUTE/$bookId/${Uri.encode(hash)}/${Uri.encode(title)}")
                     },
                     onOpenComments = { bookId, title ->
-                        navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title)}")
+                        navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title.ifBlank { "-" })}")
                     },
                     onOpenAuthor = { author ->
                         navController.navigate("$AUTHOR_ROUTE/${Uri.encode(author)}")
                     },
                     onOpenRelatedBooklists = { href ->
-                        runCatching {
-                            val intent = android.content.Intent(
-                                android.content.Intent.ACTION_VIEW,
-                                Uri.parse(href),
-                            )
-                            navController.context.startActivity(intent)
-                        }
+                        navController.navigate("$RELATED_BOOKLISTS_ROUTE/${Uri.encode(href)}")
                     },
                     onSearchQuery = { query, _ ->
                         navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(query)}")
@@ -231,3 +267,9 @@ const val AUTHOR_ROUTE: String = "author"
 
 /** 在线阅读器路由前缀：reader/{url}/{title}。 */
 const val READER_ROUTE: String = "reader"
+
+/** 关联书单落地页路由前缀：related_booklists/{href}。 */
+const val RELATED_BOOKLISTS_ROUTE: String = "related_booklists"
+
+/** 书单详情路由前缀：booklist_detail/{id}/{url}/{title}。 */
+const val BOOKLIST_DETAIL_ROUTE: String = "booklist_detail"

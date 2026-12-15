@@ -145,7 +145,8 @@ object EapiBookJson {
             return AppResult.Failure(AppError.Parse(cause = e))
         }
         if (root.optInt("success", 0) != 1) {
-            return AppResult.Failure(AppError.Network(NetworkKind.CLIENT))
+            val serverMessage = cleanString(root.opt("error")) ?: cleanString(root.opt("message"))
+            return AppResult.Failure(AppError.Network(NetworkKind.CLIENT, message = serverMessage))
         }
         val bookJson = root.optJSONObject("book")
             ?: if (root.has("title")) root else null

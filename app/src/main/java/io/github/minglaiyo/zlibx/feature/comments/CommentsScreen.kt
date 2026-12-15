@@ -96,23 +96,44 @@ fun CommentsScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            when {
-                state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-                state.disabled -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text(stringResource(R.string.comments_disabled))
-                }
-                state.error != null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.comments_load_failed))
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = viewModel::load) { Text(stringResource(R.string.search_retry)) }
+            Box(Modifier.weight(1f)) {
+                when {
+                    state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        CircularProgressIndicator()
                     }
+                    state.needLogin -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        Text(
+                            stringResource(R.string.comments_need_login),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    state.disabled -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        Text(stringResource(R.string.comments_disabled))
+                    }
+                    state.error != null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            val errorText = state.error.orEmpty()
+                            val fallbackText = stringResource(R.string.comments_load_failed)
+                            Text(fallbackText)
+                            if (errorText != fallbackText) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    errorText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Button(onClick = viewModel::load) { Text(stringResource(R.string.search_retry)) }
+                        }
+                    }
+                    else -> CommentList(state, viewModel)
                 }
-                else -> Box(Modifier.weight(1f)) { CommentList(state, viewModel) }
             }
-            CommentComposer(state, viewModel)
+            if (!state.loading && !state.needLogin && !state.disabled && state.error == null) {
+                CommentComposer(state, viewModel)
+            }
         }
     }
 }
