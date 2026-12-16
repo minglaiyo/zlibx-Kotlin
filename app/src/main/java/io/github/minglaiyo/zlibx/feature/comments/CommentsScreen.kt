@@ -1,5 +1,7 @@
 package io.github.minglaiyo.zlibx.feature.comments
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
@@ -62,6 +64,7 @@ import io.github.minglaiyo.zlibx.feature.comments.ui.CommentsViewModel
 @Composable
 fun CommentsScreen(
     onBack: () -> Unit,
+    onOpenProfile: (userId: Long, userHash: String, userName: String, avatarUrl: String) -> Unit = { _, _, _, _ -> },
     viewModel: CommentsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -95,7 +98,7 @@ fun CommentsScreen(
                             onRetry = viewModel::load,
                         )
                     }
-                    else -> CommentList(state, viewModel)
+                    else -> CommentList(state, viewModel, onOpenProfile)
                 }
             }
             if (!state.loading && !state.needLogin && !state.disabled && state.error == null) {
@@ -109,6 +112,7 @@ fun CommentsScreen(
 private fun CommentList(
     state: io.github.minglaiyo.zlibx.feature.comments.ui.CommentsUiState,
     viewModel: CommentsViewModel,
+    onOpenProfile: (userId: Long, userHash: String, userName: String, avatarUrl: String) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val visible = state.comments.take(state.visibleCount)
@@ -132,6 +136,11 @@ private fun CommentList(
                 onLike = { viewModel.like(comment) },
                 onReply = { viewModel.beginReply(comment) },
                 onDelete = { viewModel.delete(comment) },
+                onOpenProfile = {
+                    if (!comment.isCurrentUser && comment.userId != 0L) {
+                        onOpenProfile(comment.userId, comment.userHash, comment.userName, comment.userAvatar)
+                    }
+                },
             )
         }
         if (state.visibleCount < state.comments.size) {
@@ -150,6 +159,7 @@ private fun CommentCard(
     onLike: () -> Unit,
     onReply: () -> Unit,
     onDelete: () -> Unit,
+    onOpenProfile: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
@@ -165,7 +175,15 @@ private fun CommentCard(
             .padding(start = if (isReply) 24.dp else 0.dp),
     ) {
         Row(Modifier.padding(12.dp)) {
-            Avatar(comment.userAvatar, comment.userName)
+            Box(
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onOpenProfile,
+                ),
+            ) {
+                Avatar(comment.userAvatar, comment.userName)
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -173,6 +191,11 @@ private fun CommentCard(
                         comment.userName.ifBlank { "用户" },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onOpenProfile,
+                        ),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(

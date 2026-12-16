@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ManageHistory
+import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.LibraryBooks
@@ -71,6 +72,7 @@ fun AccountScreen(
     onOpenFavorites: () -> Unit,
     onOpenBooklists: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenMyComments: () -> Unit,
     onOpenDownloads: () -> Unit,
     viewModel: AccountViewModel = hiltViewModel(),
 ) {
@@ -99,6 +101,7 @@ fun AccountScreen(
                 onOpenFavorites = onOpenFavorites,
                 onOpenBooklists = onOpenBooklists,
                 onOpenHistory = onOpenHistory,
+                onOpenMyComments = onOpenMyComments,
                 onOpenDownloads = onOpenDownloads,
                 onLogout = viewModel::logout,
             )
@@ -263,6 +266,7 @@ private fun LoggedInContent(
     onOpenFavorites: () -> Unit,
     onOpenBooklists: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenMyComments: () -> Unit,
     onOpenDownloads: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -295,6 +299,12 @@ private fun LoggedInContent(
             title = stringResource(R.string.account_history),
             summary = stringResource(R.string.account_history_summary),
             onClick = onOpenHistory,
+        )
+        EntryCard(
+            icon = Icons.Filled.RateReview,
+            title = stringResource(R.string.account_my_comments),
+            summary = stringResource(R.string.account_my_comments_summary),
+            onClick = onOpenMyComments,
         )
         EntryCard(
             icon = Icons.Filled.CloudDownload,

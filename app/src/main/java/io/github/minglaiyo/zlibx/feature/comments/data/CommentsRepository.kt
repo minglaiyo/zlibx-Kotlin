@@ -165,6 +165,97 @@ class CommentsRepository @Inject constructor(
         return AppResult.Success(Unit)
     }
 
+    /**
+     * 一个用户发布的评论（我的评论 / 他人资料页共用端点，对照原版
+     * getMyComments / getUserComments）：GET /papi/comments/user/{userId}/{page}?limit=500。
+     * 响应的 comments 是以评论 id 为键的 MAP（不是数组），每条带
+     * object_id（书 id）；书名走 commentsTitles 映射（book 数组或 map
+     * 两种形态都接）。page 从 0 起，与书评接口同款。
+     */
+    suspend fun userComments(userId: String, page: Int = 0): AppResult<UserCommentsPage> {
+        if (userId.isEmpty()) {
+            return AppResult.Failure(
+                AppError.Network(kind = NetworkKind.CLIENT, message = "missing user id"),
+            )
+        }
+        val baseUrl = runCatching { networkClient.baseUrlRepository.baseUrl.first() }.getOrNull()
+        val result = domainFailover.run { override ->
+            networkClient.get(
+                urlOrPath = "/papi/comments/user/$userId/$page?limit=$PAGE_LIMIT",
+                headers = mapOf("source" to "android"),
+                parse = { it },
+                baseUrlOverride = override,
+            )
+        }
+        val raw = when (result) {
+            is AppResult.Success -> result.value
+            is AppResult.Failure -> return result
+        }
+        val json = runCatching { JSONObject(raw) }.getOrElse {
+            return AppResult.Failure(AppError.Parse(it.message ?: "bad json"))
+        }
+        if (!isSuccess(json)) {
+            return AppResult.Failure(
+                AppError.Network(
+                    kind = NetworkKind.CLIENT,
+                    message = errorMessageOf(json, "user comments failed"),
+                ),
+            )
+        }
+        val map = json.optJSONObject("comments")
+            ?: return AppResult.Failure(AppError.Parse("user comments response had no map"))
+        val reactions = parseCommentReactions(json)
+        val titles = parseCommentTitles(json)
+        val entries = mutableListOf<UserCommentEntry>()
+        for (key in map.keys()) {
+            val obj = map.optJSONObject(key) ?: continue
+            val bookId = when (val v = obj.opt("object_id")) {
+                is Number -> v.toLong().toString()
+                else -> v?.toString().orEmpty()
+            }
+            var comment = BookComment.fromJson(obj, baseUrl)
+            val reaction = reactions[comment.id]
+            if (reaction != null) {
+                comment = comment.copy(likeCount = reaction.count, isLiked = reaction.liked)
+            }
+            entries.add(UserCommentEntry(comment = comment, bookId = bookId, bookTitle = titles[bookId].orEmpty()))
+        }
+        return AppResult.Success(UserCommentsPage(entries = entries))
+    }
+
+    /** commentsTitles 映射：`{"book": [...]}` 或 `{"book": {id: 标题}}` 两种形态。 */
+    private fun parseCommentTitles(pageJson: JSONObject): Map<String, String> {
+        val out = HashMap<String, String>()
+        val books = pageJson.optJSONObject("commentsTitles")?.opt("book") ?: return out
+        when (books) {
+            is org.json.JSONArray -> {
+                for (i in 0 until books.length()) {
+                    val entry = books.optJSONObject(i) ?: continue
+                    val id = when (val v = entry.opt("book_id") ?: entry.opt("id") ?: entry.opt("object_id")) {
+                        is Number -> v.toLong().toString()
+                        else -> v?.toString().orEmpty()
+                    }
+                    val title = entry.optString("title").ifEmpty { entry.optString("name") }
+                    if (id.isNotEmpty() && title.isNotEmpty()) out[id] = title
+                }
+            }
+            is JSONObject -> {
+                val keys = books.keys()
+                while (keys.hasNext()) {
+                    val id = keys.next()
+                    val value = books.opt(id)
+                    val title = when (value) {
+                        is String -> value
+                        is JSONObject -> value.optString("title").ifEmpty { value.optString("name") }
+                        else -> value?.toString().orEmpty()
+                    }
+                    if (title.isNotEmpty()) out[id] = title
+                }
+            }
+        }
+        return out
+    }
+
     /** 原版 _isSuccess：success 缺失视为 true；0/false 为失败。 */
     private fun isSuccess(json: JSONObject): Boolean {
         if (!json.has("success") || json.isNull("success")) return true

@@ -88,6 +88,7 @@ import io.github.minglaiyo.zlibx.feature.search.ui.SearchViewModel
 @Composable
 fun SearchScreen(
     onBack: () -> Unit = {},
+    onOpenCategories: () -> Unit = {},
     modifier: Modifier = Modifier,
     onBookClick: (SearchBook) -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel(),
@@ -96,6 +97,7 @@ fun SearchScreen(
     SearchContent(
         state = state,
         onBack = onBack,
+        onOpenCategories = onOpenCategories,
         onQueryChange = viewModel::onQueryChange,
         onSubmit = { viewModel.submitSearch() },
         onClearQuery = viewModel::clearQuery,
@@ -116,6 +118,7 @@ fun SearchScreen(
 fun SearchContent(
     state: SearchUiState,
     onBack: () -> Unit = {},
+    onOpenCategories: () -> Unit = {},
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onClearQuery: () -> Unit,
@@ -246,6 +249,7 @@ fun SearchContent(
                 showFilterSheet = false
             },
             onDismiss = { showFilterSheet = false },
+            onOpenCategories = onOpenCategories,
         )
     }
 }

@@ -38,7 +38,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +54,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -68,11 +71,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import io.github.minglaiyo.zlibx.BuildConfig
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.datastore.AppSettings
@@ -242,6 +247,11 @@ fun SettingsContent(
 
             // 关于
             SettingsSection(stringResource(R.string.settings_about)) {
+                UpdateCheckRow()
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = AppSpacing.CardPadding, vertical = 4.dp),
+                )
                 InfoRow(title = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
                 InfoRow(title = stringResource(R.string.settings_stage))
             }
@@ -556,5 +566,121 @@ private fun SwitchRow(
             )
         }
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/**
+ * 「检查更新」行（对照原版 update_provider 的手动入口）：点按查
+ * GitHub 最新 Release，弹结果对话框——已是最新或发现新版本（带
+ * 更新说明 + 前往发布页）。
+ */
+@Composable
+private fun UpdateCheckRow() {
+    var checking by rememberSaveable { mutableStateOf(false) }
+    var result by remember { mutableStateOf<io.github.minglaiyo.zlibx.feature.update.UpdateInfo?>(null) }
+    var failed by rememberSaveable { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    NavigationRow(
+        title = stringResource(R.string.settings_update_check),
+        summary = stringResource(R.string.settings_update_check_summary),
+        onClick = {
+            if (!checking) {
+                checking = true
+                failed = false
+                scope.launch {
+                    result = io.github.minglaiyo.zlibx.feature.update.UpdateChecker.check()
+                        ?: run {
+                            failed = true
+                            null
+                        }
+                    checking = false
+                }
+            }
+        },
+    )
+    checking.let { busy ->
+        if (busy) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = AppSpacing.CardPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(AppSpacing.IconText))
+                Text(
+                    text = stringResource(R.string.update_checking),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    failed.let {
+        if (it && !checking && result == null) {
+            Text(
+                text = stringResource(R.string.update_check_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = AppSpacing.CardPadding),
+            )
+        }
+    }
+
+    result?.let { info ->
+        AlertDialog(
+            onDismissRequest = { result = null },
+            title = {
+                Text(
+                    text = if (info.isNewer) {
+                        stringResource(R.string.update_available_title)
+                    } else {
+                        stringResource(R.string.update_up_to_date_title)
+                    },
+                )
+            },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (info.isNewer) {
+                        Text(
+                            text = stringResource(R.string.update_available_version, info.latestVersion),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(AppSpacing.Sm))
+                    }
+                    if (info.releaseNotes.isNotBlank()) {
+                        Text(
+                            text = info.releaseNotes.take(1200),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (info.isNewer && info.releaseUrl.isNotBlank()) {
+                    Button(onClick = {
+                        runCatching {
+                            android.content.Intent(android.content.Intent.ACTION_VIEW)
+                                .apply { data = android.net.Uri.parse(info.releaseUrl) }
+                                .let(context::startActivity)
+                        }
+                        result = null
+                    }) { Text(stringResource(R.string.update_open_release)) }
+                } else {
+                    TextButton(onClick = { result = null }) {
+                        Text(stringResource(R.string.error_reports_cancel))
+                    }
+                }
+            },
+            dismissButton = {
+                if (info.isNewer) {
+                    TextButton(onClick = { result = null }) {
+                        Text(stringResource(R.string.error_reports_cancel))
+                    }
+                }
+            },
+        )
     }
 }

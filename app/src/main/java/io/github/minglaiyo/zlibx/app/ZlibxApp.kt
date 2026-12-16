@@ -72,7 +72,11 @@ import io.github.minglaiyo.zlibx.feature.booklist.data.RelatedBooklist
 import io.github.minglaiyo.zlibx.feature.booklist.ui.BooklistDetailViewModel
 import io.github.minglaiyo.zlibx.feature.booklist.ui.MyBooklistsViewModel
 import io.github.minglaiyo.zlibx.feature.booklist.ui.RelatedBooklistsViewModel
+import io.github.minglaiyo.zlibx.feature.categories.ui.CategoriesDirectoryScreen
+import io.github.minglaiyo.zlibx.feature.categories.CategoryBooksScreen
 import io.github.minglaiyo.zlibx.feature.comments.CommentsScreen
+import io.github.minglaiyo.zlibx.feature.comments.MyCommentsScreen
+import io.github.minglaiyo.zlibx.feature.comments.UserProfileScreen
 import io.github.minglaiyo.zlibx.feature.comments.ui.CommentsViewModel
 import io.github.minglaiyo.zlibx.feature.detail.DetailScreen
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
@@ -392,6 +396,7 @@ private fun AppNavHost(
         composable(SEARCH_PAGE_ROUTE) {
             SearchScreen(
                 onBack = { navController.popBackStack() },
+                onOpenCategories = { navController.navigate(CATEGORIES_DIRECTORY_ROUTE) },
                 onBookClick = { book ->
                     val hash = book.hash ?: return@SearchScreen
                     val id = book.id.ifBlank { return@SearchScreen }
@@ -408,11 +413,34 @@ private fun AppNavHost(
         ) {
             SearchScreen(
                 onBack = { navController.popBackStack() },
+                onOpenCategories = { navController.navigate(CATEGORIES_DIRECTORY_ROUTE) },
                 onBookClick = { book ->
                     val hash = book.hash ?: return@SearchScreen
                     val id = book.id.ifBlank { return@SearchScreen }
                     openDetail(id, hash, book.title)
                 },
+            )
+        }
+        // 分类目录（站点 /categories 树形浏览）。
+        composable(CATEGORIES_DIRECTORY_ROUTE) {
+            CategoriesDirectoryScreen(
+                onBack = { navController.popBackStack() },
+                onOpenCategory = { categoryId, name ->
+                    navController.navigate("$CATEGORY_BOOKS_ROUTE/$categoryId/${Uri.encode(name)}")
+                },
+            )
+        }
+        // 分类浏览页：一个分类下的书（HTML 分页路由）。
+        composable(
+            route = "$CATEGORY_BOOKS_ROUTE/{${CategoryBooks_ARG_ID}}/{${CategoryBooks_ARG_NAME}}",
+            arguments = listOf(
+                navArgument(CategoryBooks_ARG_ID) { type = NavType.IntType },
+                navArgument(CategoryBooks_ARG_NAME) { type = NavType.StringType },
+            ),
+        ) {
+            CategoryBooksScreen(
+                onBack = { navController.popBackStack() },
+                onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
             )
         }
         // 信息流页：热门 / 最新上架 / 随机推送（type 是路由参数）。
@@ -442,6 +470,7 @@ private fun AppNavHost(
                 onOpenFavorites = { navController.navigate(FAVORITE_BOOKS_ROUTE) },
                 onOpenBooklists = { navController.navigate(MY_BOOKLISTS_ROUTE) },
                 onOpenHistory = { navController.navigate(HISTORY_ROUTE) },
+                onOpenMyComments = { navController.navigate(MY_COMMENTS_ROUTE) },
                 onOpenDownloads = { navController.navigateToTopLevel(TopLevelDestination.LIBRARY) },
             )
         }
@@ -481,6 +510,37 @@ private fun AppNavHost(
                 onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
             )
         }
+        // 我的评论（账号页入口）：当前用户发过的书评，可删除。
+        composable(MY_COMMENTS_ROUTE) {
+            MyCommentsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenBookComments = { bookId, title ->
+                    navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title.ifBlank { "-" })}")
+                },
+            )
+        }
+        // 用户资料页（评论头像点进来）：ta 的书单 + ta 的评论。
+        composable(
+            route = "$USER_PROFILE_ROUTE/{${UserProfile_ARG_USER_ID}}/{${UserProfile_ARG_USER_HASH}}/{${UserProfile_ARG_USER_NAME}}/{${UserProfile_ARG_USER_AVATAR}}",
+            arguments = listOf(
+                navArgument(UserProfile_ARG_USER_ID) { type = NavType.StringType },
+                navArgument(UserProfile_ARG_USER_HASH) { type = NavType.StringType },
+                navArgument(UserProfile_ARG_USER_NAME) { type = NavType.StringType },
+                navArgument(UserProfile_ARG_USER_AVATAR) { type = NavType.StringType },
+            ),
+        ) {
+            UserProfileScreen(
+                onBack = { navController.popBackStack() },
+                onOpenBookComments = { bookId, title ->
+                    navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title.ifBlank { "-" })}")
+                },
+                onOpenBooklist = { url, id, name ->
+                    navController.navigate(
+                        "$BOOKLIST_DETAIL_ROUTE/$id/${Uri.encode(url)}/${Uri.encode(name.ifBlank { "-" })}",
+                    )
+                },
+            )
+        }
         composable(
             route = "$SIMILAR_ROUTE/{${SimilarViewModel.ARG_ID}}/{${SimilarViewModel.ARG_HASH}}/{${SimilarViewModel.ARG_TITLE}}",
             arguments = listOf(
@@ -502,7 +562,14 @@ private fun AppNavHost(
                 navArgument(CommentsViewModel.ARG_TITLE) { type = NavType.StringType },
             ),
         ) {
-            CommentsScreen(onBack = { navController.popBackStack() })
+            CommentsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenProfile = { userId, userHash, userName, avatarUrl ->
+                    navController.navigate(
+                        "$USER_PROFILE_ROUTE/$userId/${Uri.encode(userHash)}/${Uri.encode(userName.ifBlank { "-" })}/${Uri.encode(avatarUrl)}",
+                    )
+                },
+            )
         }
         // 作者聚合页
         composable(
@@ -630,5 +697,21 @@ const val BOOKLIST_DETAIL_ROUTE: String = "booklist_detail"
 const val FEED_ROUTE: String = "feed"
 /** 我的书单页路由。 */
 const val MY_BOOKLISTS_ROUTE: String = "my_booklists"
+/** 分类目录页路由。 */
+const val CATEGORIES_DIRECTORY_ROUTE: String = "categories_directory"
+/** 分类浏览页路由前缀：category_books/{id}/{name}。 */
+const val CATEGORY_BOOKS_ROUTE: String = "category_books"
+/** 我的评论页路由（账号页入口）。 */
+const val MY_COMMENTS_ROUTE: String = "my_comments"
+/** 用户资料页路由前缀：user_profile/{userId}/{hash}/{name}/{avatar}。 */
+const val USER_PROFILE_ROUTE: String = "user_profile"
+/** 分类浏览路由参数名（CategoryBooksViewModel.ARG_* 的转发）。 */
+const val CategoryBooks_ARG_ID: String = "id"
+const val CategoryBooks_ARG_NAME: String = "name"
+/** 用户资料路由参数名（UserProfileViewModel.ARG_* 的转发）。 */
+const val UserProfile_ARG_USER_ID: String = "userId"
+const val UserProfile_ARG_USER_HASH: String = "hash"
+const val UserProfile_ARG_USER_NAME: String = "name"
+const val UserProfile_ARG_USER_AVATAR: String = "avatar"
 /** 信息流类型参数名（FeedViewModel.ARG_TYPE 的转发，避免直接 import）。 */
 const val FeedViewModel_ARG_TYPE: String = "type"

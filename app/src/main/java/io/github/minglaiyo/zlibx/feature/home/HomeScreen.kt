@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,7 +36,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -72,6 +76,53 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val session by viewModel.session.collectAsStateWithLifecycle()
+
+    // 启动更新检查（对照原版 HomeTab 的 addPostFrameCallback 检查）：
+    // 首帧后查一次 GitHub 最新 Release，发现新版本弹对话框；失败静默。
+    var pendingUpdate by remember { mutableStateOf<io.github.minglaiyo.zlibx.feature.update.UpdateInfo?>(null) }
+    LaunchedEffect(Unit) {
+        val info = io.github.minglaiyo.zlibx.feature.update.UpdateChecker.check()
+        if (info?.isNewer == true) pendingUpdate = info
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    pendingUpdate?.let { info ->
+        AlertDialog(
+            onDismissRequest = { pendingUpdate = null },
+            title = { Text(stringResource(R.string.update_available_title)) },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.update_available_version, info.latestVersion),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (info.releaseNotes.isNotBlank()) {
+                        Spacer(Modifier.height(AppSpacing.Sm))
+                        Text(
+                            text = info.releaseNotes.take(800),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    runCatching {
+                        android.content.Intent(android.content.Intent.ACTION_VIEW)
+                            .apply { data = android.net.Uri.parse(info.releaseUrl) }
+                            .let(context::startActivity)
+                    }
+                    pendingUpdate = null
+                }) { Text(stringResource(R.string.update_open_release)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingUpdate = null }) {
+                    Text(stringResource(R.string.update_later))
+                }
+            },
+        )
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
