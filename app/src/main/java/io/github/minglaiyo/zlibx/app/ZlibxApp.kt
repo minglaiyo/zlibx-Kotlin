@@ -434,7 +434,7 @@ private fun AppNavHost(
         composable(
             route = "$CATEGORY_BOOKS_ROUTE/{${CategoryBooks_ARG_ID}}/{${CategoryBooks_ARG_NAME}}",
             arguments = listOf(
-                navArgument(CategoryBooks_ARG_ID) { type = NavType.IntType },
+                navArgument(CategoryBooks_ARG_ID) { type = NavType.StringType },
                 navArgument(CategoryBooks_ARG_NAME) { type = NavType.StringType },
             ),
         ) {

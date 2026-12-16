@@ -33,7 +33,13 @@ class CategoryBooksViewModel @Inject constructor(
     private val repository: CategoriesRepository,
 ) : ViewModel() {
 
-    val categoryId: Int = savedStateHandle.get<String>(ARG_ID)?.toIntOrNull() ?: 0
+    // 路由参数类型（IntType/StringType）历史上不一致过，这里自适应读取，
+    // 避免 SavedStateHandle 强转导致的 ClassCastException。
+    val categoryId: Int = when (val raw = savedStateHandle.get<Any?>(ARG_ID)) {
+        is Int -> raw
+        is String -> raw.toIntOrNull() ?: raw.toDoubleOrNull()?.toInt() ?: 0
+        else -> 0
+    }
     val name: String = savedStateHandle.get<String>(ARG_NAME).orEmpty()
 
     private val _uiState = MutableStateFlow(CategoryBooksUiState(categoryId = categoryId, name = name))
