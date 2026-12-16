@@ -162,6 +162,31 @@
     <string name="diagnostics_rerun">重新诊断</string>
     <string name="diagnostics_copy">复制报告</string>
     <string name="diagnostics_running">正在诊断…</string>
+    <string name="settings_error_reports">错误报告</string>
+    <string name="settings_error_reports_summary">查看崩溃与错误记录，复制或分享给开发者</string>
+    <string name="error_reports_title">错误报告</string>
+    <string name="error_reports_count">共 %1$d 条记录</string>
+    <string name="error_reports_copy_all">复制全部</string>
+    <string name="error_reports_clear_all">清空</string>
+    <string name="error_reports_clear_title">清空错误报告？</string>
+    <string name="error_reports_clear_message">所有本地错误记录都会被删除，且无法恢复。</string>
+    <string name="error_reports_clear_confirm">清空</string>
+    <string name="error_reports_cancel">取消</string>
+    <string name="error_reports_empty_title">没有错误记录</string>
+    <string name="error_reports_empty_body">崩溃与异常会自动记录在这里，方便反馈给开发者。</string>
+    <string name="error_reports_copy">复制</string>
+    <string name="error_reports_share">分享</string>
+    <string name="error_reports_delete">删除</string>
+    <string name="error_reports_occurrences">出现 %1$d 次</string>
+    <string name="error_reports_last_time">最近 %1$s</string>
+    <string name="error_reports_first_time">首次 %1$s</string>
+    <string name="error_reports_copied">已复制到剪贴板</string>
+    <string name="error_reports_no_content">暂无可复制的错误报告</string>
+    <string name="error_reports_share_chooser">分享错误报告</string>
+    <string name="error_reports_stack">堆栈</string>
+    <string name="error_reports_breadcrumbs">操作轨迹</string>
+    <string name="error_reports_extras">附加信息</string>
+    <string name="error_reports_empty_breadcrumbs">暂无操作轨迹</string>
 
     <!-- v0.13.0 详情页完整复刻 -->
     <string name="detail_comments">评论</string>

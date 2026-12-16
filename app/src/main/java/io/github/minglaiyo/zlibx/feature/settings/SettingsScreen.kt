@@ -85,6 +85,7 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.SettingsSection
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenDiagnostics: () -> Unit = {},
+    onOpenErrorReports: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.uiState.collectAsStateWithLifecycle()
@@ -109,6 +110,7 @@ fun SettingsScreen(
         onPinMirror = viewModel::pinMirror,
         onUnpinMirror = viewModel::unpinMirror,
         onOpenDiagnostics = onOpenDiagnostics,
+        onOpenErrorReports = onOpenErrorReports,
         modifier = modifier,
     )
 }
@@ -137,6 +139,7 @@ fun SettingsContent(
     onPinMirror: (String) -> Unit = {},
     onUnpinMirror: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
+    onOpenErrorReports: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
@@ -246,6 +249,15 @@ fun SettingsContent(
                     title = stringResource(R.string.settings_diagnostics),
                     summary = stringResource(R.string.settings_diagnostics_summary),
                     onClick = onOpenDiagnostics,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = AppSpacing.CardPadding, vertical = 4.dp),
+                )
+                NavigationRow(
+                    title = stringResource(R.string.settings_error_reports),
+                    summary = stringResource(R.string.settings_error_reports_summary),
+                    onClick = onOpenErrorReports,
                 )
             }
 

@@ -3,6 +3,8 @@ package io.github.minglaiyo.zlibx.feature.diagnostics
 import io.github.minglaiyo.zlibx.BuildConfig
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.errorreport.ErrorReportFormatter
+import io.github.minglaiyo.zlibx.core.errorreport.ErrorReporter
 import io.github.minglaiyo.zlibx.core.network.BaseUrlRepository
 import io.github.minglaiyo.zlibx.core.network.BaseUrls
 import io.github.minglaiyo.zlibx.core.network.DohDns
@@ -43,6 +45,7 @@ class DiagnosticsRunner @Inject constructor(
     private val deviceNetworkProbe: DeviceNetworkProbe,
     private val mirrorProvider: MirrorProvider,
     private val domainFailover: DomainFailover,
+    private val errorReporter: ErrorReporter,
 ) {
 
     private val dnsSourceNames = listOf("阿里", "腾讯", "Cloudflare", "Google", "系统")
@@ -164,6 +167,12 @@ class DiagnosticsRunner @Inject constructor(
         val after = runCatching { baseUrlRepository.baseUrl.first() }
             .getOrDefault(current)
         if (after != current) report.appendLine("  已自动切换到: $after")
+        report.appendLine()
+
+        report.appendLine("== 最近错误（最多 5 条，完整列表见 设置 → 错误报告） ==")
+        val recentErrors = errorReporter.listReports()
+        report.appendLine("  共 ${recentErrors.size} 条")
+        report.appendLine(ErrorReportFormatter.formatSummary(recentErrors))
 
         report.toString()
     }

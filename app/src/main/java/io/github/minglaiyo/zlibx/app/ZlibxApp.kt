@@ -18,6 +18,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.minglaiyo.zlibx.core.designsystem.AppSizes
+import io.github.minglaiyo.zlibx.core.errorreport.ErrorReporter
 import io.github.minglaiyo.zlibx.feature.author.AuthorScreen
 import io.github.minglaiyo.zlibx.feature.author.ui.AuthorViewModel
 import io.github.minglaiyo.zlibx.feature.booklist.BooklistDetailScreen
@@ -48,6 +50,7 @@ import io.github.minglaiyo.zlibx.feature.comments.ui.CommentsViewModel
 import io.github.minglaiyo.zlibx.feature.detail.DetailScreen
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
 import io.github.minglaiyo.zlibx.feature.diagnostics.DiagnosticsScreen
+import io.github.minglaiyo.zlibx.feature.errorreport.ErrorReportsScreen
 import io.github.minglaiyo.zlibx.feature.favorites.FavoritesScreen
 import io.github.minglaiyo.zlibx.feature.feed.FeedScreen
 import io.github.minglaiyo.zlibx.feature.feed.ui.FeedType
@@ -74,6 +77,16 @@ fun ZlibxApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+
+    // 操作轨迹：每次进入新页面记一条面包屑，崩溃/错误报告可还原用户路径。
+    LaunchedEffect(currentDestination?.route) {
+        currentDestination?.route?.let { route ->
+            ErrorReporter.global?.breadcrumb(
+                "nav",
+                "页面 ${route.substringBefore('/').substringBefore('?')}",
+            )
+        }
+    }
 
     val topLevelRoutes = TopLevelDestination.entries.map { it.route }.toSet()
     val showNavigation = currentDestination?.hierarchy?.any { it.route in topLevelRoutes } == true
@@ -300,10 +313,16 @@ private fun AppNavHost(
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
         ) {
-            SettingsScreen(onOpenDiagnostics = { navController.navigate(DIAGNOSTICS_ROUTE) })
+            SettingsScreen(
+                onOpenDiagnostics = { navController.navigate(DIAGNOSTICS_ROUTE) },
+                onOpenErrorReports = { navController.navigate(ERROR_REPORTS_ROUTE) },
+            )
         }
         composable(DIAGNOSTICS_ROUTE) {
             DiagnosticsScreen(onBack = { navController.popBackStack() })
+        }
+        composable(ERROR_REPORTS_ROUTE) {
+            ErrorReportsScreen(onBack = { navController.popBackStack() })
         }
         composable(HISTORY_ROUTE) {
             ViewHistoryScreen(
@@ -432,6 +451,8 @@ private fun AppNavHost(
 
 /** 网络诊断页路由（设置页入口）。 */
 const val DIAGNOSTICS_ROUTE: String = "diagnostics"
+/** 错误报告页路由（设置页入口）。 */
+const val ERROR_REPORTS_ROUTE: String = "error_reports"
 /** 书籍详情页路由前缀：book/{id}/{hash}。 */
 const val DETAIL_ROUTE: String = "book"
 /** 浏览历史页路由。 */

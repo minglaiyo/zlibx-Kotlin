@@ -1,6 +1,9 @@
 package io.github.minglaiyo.zlibx.core.network
 
+import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.errorreport.ErrorReporter
+import io.github.minglaiyo.zlibx.core.errorreport.ErrorSanitizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -65,7 +68,7 @@ class NetworkClient @Inject constructor(
         val url = try {
             resolve(urlOrPath, baseUrlOverride)
         } catch (e: IllegalArgumentException) {
-            return AppResult.Failure(NetworkErrorMapper.parseError(e))
+            return fail(NetworkErrorMapper.parseError(e), target = urlOrPath)
         }
         val request = Request.Builder().url(url).applyHeaders(headers).get().build()
         return executeWithBody(request, client, parse)
@@ -98,7 +101,7 @@ class NetworkClient @Inject constructor(
         val url = try {
             resolve(urlOrPath, baseUrlOverride)
         } catch (e: IllegalArgumentException) {
-            return AppResult.Failure(NetworkErrorMapper.parseError(e))
+            return fail(NetworkErrorMapper.parseError(e), target = urlOrPath)
         }
         val request = Request.Builder().url(url).applyHeaders(headers).get().build()
         var solved = false
@@ -113,12 +116,12 @@ class NetworkClient @Inject constructor(
                         return if (code in 200..299) {
                             AppResult.Success(body)
                         } else {
-                            AppResult.Failure(NetworkErrorMapper.fromHttpStatus(code, body))
+                            fail(NetworkErrorMapper.fromHttpStatus(code, body), request = request)
                         }
                     }
-                    if (solved) return AppResult.Failure(NetworkErrorMapper.wallError())
+                    if (solved) return fail(NetworkErrorMapper.wallError(), request = request)
                     val cookie = ChallengeWall.solve(body)
-                        ?: return AppResult.Failure(NetworkErrorMapper.wallError())
+                        ?: return fail(NetworkErrorMapper.wallError(), request = request)
                     okHttpClient.cookieJar.saveFromResponse(
                         url,
                         listOf(
@@ -134,7 +137,7 @@ class NetworkClient @Inject constructor(
                 }
             }
         }
-        return AppResult.Failure(NetworkErrorMapper.wallError())
+        return fail(NetworkErrorMapper.wallError(), request = request)
     }
 
     /**
@@ -156,7 +159,7 @@ class NetworkClient @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppResult.Failure(NetworkErrorMapper.fromThrowable(e))
+            fail(NetworkErrorMapper.fromThrowable(e), request = request)
         }
     }
 
@@ -177,7 +180,7 @@ class NetworkClient @Inject constructor(
         val url = try {
             resolve(urlOrPath, baseUrlOverride)
         } catch (e: IllegalArgumentException) {
-            return AppResult.Failure(NetworkErrorMapper.parseError(e))
+            return fail(NetworkErrorMapper.parseError(e), target = urlOrPath)
         }
         val body = FormBody.Builder().apply {
             for ((key, value) in fields) {
@@ -209,7 +212,7 @@ class NetworkClient @Inject constructor(
         val url = try {
             resolve(urlOrPath)
         } catch (e: IllegalArgumentException) {
-            return AppResult.Failure(NetworkErrorMapper.parseError(e))
+            return fail(NetworkErrorMapper.parseError(e), target = urlOrPath)
         }
         val requestBody = body.toByteArray(Charsets.UTF_8)
             .toRequestBody(contentType.toMediaTypeOrNull())
@@ -228,7 +231,7 @@ class NetworkClient @Inject constructor(
         val url = try {
             resolve(urlOrPath)
         } catch (e: IllegalArgumentException) {
-            return AppResult.Failure(NetworkErrorMapper.parseError(e))
+            return fail(NetworkErrorMapper.parseError(e), target = urlOrPath)
         }
         val request = Request.Builder().url(url).applyHeaders(headers).delete().build()
         return executeWithBody(request, client, parse)
@@ -307,7 +310,7 @@ class NetworkClient @Inject constructor(
                 val body = try {
                     response.body?.string() ?: ""
                 } catch (e: IOException) {
-                    return AppResult.Failure(NetworkErrorMapper.fromThrowable(e))
+                    return fail(NetworkErrorMapper.fromThrowable(e), request = request)
                 } catch (e: CancellationException) {
                     throw e
                 }
@@ -316,7 +319,7 @@ class NetworkClient @Inject constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    AppResult.Failure(NetworkErrorMapper.parseError(e))
+                    fail(NetworkErrorMapper.parseError(e), request = request)
                 }
             }
         }
@@ -335,15 +338,49 @@ class NetworkClient @Inject constructor(
                     .getOrNull()
                 val error = NetworkErrorMapper.fromResponse(response, errorBody)
                 response.close()
-                AppResult.Failure(error)
+                fail(error, request = request)
             } else {
                 AppResult.Success(response)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppResult.Failure(NetworkErrorMapper.fromThrowable(e))
+            fail(NetworkErrorMapper.fromThrowable(e), request = request)
         }
+    }
+
+    /**
+     * 统一构造失败结果并上报错误报告：所有网络/解析失败都经过这里，
+     * 保证非致命错误不漏报；错误报告自身失败不影响请求返回。
+     */
+    private suspend fun fail(
+        error: AppError,
+        request: Request? = null,
+        target: String? = null,
+    ): AppResult.Failure {
+        val path = request?.url?.encodedPath
+        val source = when {
+            request != null && path != null -> "network:${request.method} $path"
+            target != null -> "network:${ErrorSanitizer.sanitizeUrl(target).substringBefore('?')}"
+            else -> "network"
+        }
+        val extras = buildMap {
+            if (request != null) {
+                put("method", request.method)
+                put("url", ErrorSanitizer.sanitizeUrl(request.url.toString()))
+            } else if (target != null) {
+                put("target", ErrorSanitizer.sanitizeUrl(target))
+            }
+            if (error is AppError.Network) {
+                put("networkKind", error.kind.name)
+                error.httpCode?.let { put("httpCode", it.toString()) }
+            }
+        }
+        // 上报可能读写磁盘，切到 IO 线程，避免失败路径卡住调用方（主线程）。
+        withContext(Dispatchers.IO) {
+            ErrorReporter.global?.reportError(error = error, source = source, extras = extras)
+        }
+        return AppResult.Failure(error)
     }
 
     companion object {

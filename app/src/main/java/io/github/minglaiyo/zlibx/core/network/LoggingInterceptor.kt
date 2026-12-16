@@ -1,6 +1,7 @@
 package io.github.minglaiyo.zlibx.core.network
 
 import android.util.Log
+import io.github.minglaiyo.zlibx.core.errorreport.ErrorReporter
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -38,17 +39,17 @@ class LoggingInterceptor @Inject constructor(
         } catch (e: Exception) {
             val elapsedMillis = (System.nanoTime() - startNanos) / 1_000_000
             // 失败行只记异常类名，不记异常消息（消息里可能带 URL）。
-            sink.log(
-                "${request.method} ${sanitizeUrl(request.url)} -> " +
-                    "failed after ${elapsedMillis}ms: ${e.javaClass.simpleName}",
-            )
+            val line = "${request.method} ${sanitizeUrl(request.url)} -> " +
+                "failed after ${elapsedMillis}ms: ${e.javaClass.simpleName}"
+            sink.log(line)
+            ErrorReporter.global?.breadcrumb("net", line)
             throw e
         }
         val elapsedMillis = (System.nanoTime() - startNanos) / 1_000_000
-        sink.log(
-            "${request.method} ${sanitizeUrl(request.url)} -> " +
-                "${response.code} in ${elapsedMillis}ms",
-        )
+        val line = "${request.method} ${sanitizeUrl(request.url)} -> " +
+            "${response.code} in ${elapsedMillis}ms"
+        sink.log(line)
+        ErrorReporter.global?.breadcrumb("net", line)
         return response
     }
 
