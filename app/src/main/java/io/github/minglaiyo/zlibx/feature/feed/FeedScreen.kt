@@ -171,8 +171,7 @@ private fun FeedContent(
     } else {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
+            contentPadding = PaddingValues(vertical = 2.dp),
         ) {
             items(state.books, key = { "${it.id}-${it.format ?: ""}" }) { book ->
                 BookListRow(

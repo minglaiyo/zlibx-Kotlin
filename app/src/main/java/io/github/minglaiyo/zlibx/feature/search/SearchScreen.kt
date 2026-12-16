@@ -164,7 +164,7 @@ fun SearchContent(
                 .padding(padding)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.Md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
         ) {
             item(key = "search-header") {
                 Column(

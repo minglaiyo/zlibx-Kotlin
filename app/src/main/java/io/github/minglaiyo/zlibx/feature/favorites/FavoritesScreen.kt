@@ -181,8 +181,7 @@ private fun BookList(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
+            contentPadding = PaddingValues(vertical = 2.dp),
         ) {
             items(books, key = { "${it.id}-${it.format}" }) { book ->
                 BookListRow(

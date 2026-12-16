@@ -39,7 +39,7 @@ fun BookListRow(
         shape = MaterialTheme.shapes.medium,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = AppSpacing.ScreenHorizontal),
+            .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = 6.dp),
     ) {
         Row(
             modifier = Modifier
