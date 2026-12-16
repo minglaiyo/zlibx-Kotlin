@@ -119,9 +119,9 @@ class AuthRepository @Inject constructor(
      *   清空会话（登录态回到未登录）；
      * - 传输失败（断网/超时/墙页）→ 保留会话原样，等下次复验。
      */
-    suspend fun revalidate(): Revalidation {
-        val session = sessionManager.current() ?: return Revalidation.NoSession
-        return when (val profile = fetchProfile(baseUrlRepository.baseUrl.first(), session.userId, session.userKey)) {
+    suspend fun revalidate(): Revalidation = withContext(Dispatchers.IO) {
+        val session = sessionManager.current() ?: return@withContext Revalidation.NoSession
+        when (val profile = fetchProfile(baseUrlRepository.baseUrl.first(), session.userId, session.userKey)) {
             is AppResult.Success -> {
                 sessionManager.update(profile.value)
                 Revalidation.Refreshed(profile.value)
