@@ -30,7 +30,6 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
-import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
 import io.github.minglaiyo.zlibx.feature.author.ui.AuthorUiState
 import io.github.minglaiyo.zlibx.feature.author.ui.AuthorViewModel
@@ -103,7 +102,6 @@ private fun AuthorList(
                     } else {
                         null
                     },
-                    modifier = Modifier.staggerEntrance(index),
                 )
             }
             item {

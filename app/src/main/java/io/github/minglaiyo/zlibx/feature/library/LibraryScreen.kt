@@ -6,10 +6,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +23,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,7 +41,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -54,23 +54,25 @@ import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
-import io.github.minglaiyo.zlibx.core.designsystem.pressScale
+import io.github.minglaiyo.zlibx.core.ui.BookCover
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadEntity
 import io.github.minglaiyo.zlibx.feature.library.ui.LibraryTab
 import io.github.minglaiyo.zlibx.feature.library.ui.LibraryViewModel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 /**
- * 书架 / 下载页（设计文档 §3.3 / §5.6）：大标题 + 两个 Tab + 任务行。
- * 状态不只依赖颜色——每行都有文字与图标标识；进度随真实数据更新，
- * 已完成项不播放动画，进度更新只影响对应行。
+ * 书架 / 下载页（文档 §5）：页面标题 + 搜索入口 + 进行中/已完成 Tab。
+ * 空状态提供居中插画、主标题、辅助说明与「去搜索」按钮；下载任务卡
+ * 展示封面、书名、真实状态、进度与文件大小，并保留原有重试/删除操作。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     modifier: Modifier = Modifier,
+    onOpenSearch: () -> Unit = {},
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
@@ -93,7 +95,14 @@ fun LibraryScreen(
                     Text(
                         stringResource(R.string.library_title),
                         style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                },
+                actions = {
+                    IconButton(onClick = onOpenSearch) {
+                        Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.library_search))
+                    }
                 },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -109,14 +118,17 @@ fun LibraryScreen(
                 .padding(padding)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
         ) {
-            TabRow(selectedTabIndex = tab.ordinal) {
+            TabRow(
+                selectedTabIndex = tab.ordinal,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
                 Tab(
                     selected = tab == LibraryTab.ACTIVE,
                     onClick = { viewModel.switchTab(LibraryTab.ACTIVE) },
                     text = {
                         Text(
-                            stringResource(R.string.library_tab_active) +
-                                if (activeList.isEmpty()) "" else " (${activeList.size})",
+                            stringResource(R.string.library_tab_active) + " (${activeList.size})",
                         )
                     },
                 )
@@ -125,8 +137,7 @@ fun LibraryScreen(
                     onClick = { viewModel.switchTab(LibraryTab.COMPLETED) },
                     text = {
                         Text(
-                            stringResource(R.string.library_tab_completed) +
-                                if (completedList.isEmpty()) "" else " (${completedList.size})",
+                            stringResource(R.string.library_tab_completed) + " (${completedList.size})",
                         )
                     },
                 )
@@ -138,6 +149,7 @@ fun LibraryScreen(
                     onRetryAll = viewModel::retryAllFailed,
                     onRetry = viewModel::retry,
                     onRemove = viewModel::remove,
+                    onOpenSearch = onOpenSearch,
                 )
                 LibraryTab.COMPLETED -> CompletedList(
                     items = completedList,
@@ -151,6 +163,7 @@ fun LibraryScreen(
                         }
                     },
                     onRemove = viewModel::remove,
+                    onOpenSearch = onOpenSearch,
                 )
             }
         }
@@ -163,11 +176,15 @@ private fun ActiveList(
     onRetryAll: () -> Unit,
     onRetry: (DownloadEntity) -> Unit,
     onRemove: (DownloadEntity) -> Unit,
+    onOpenSearch: () -> Unit,
 ) {
     if (items.isEmpty()) {
         EmptyState(
             title = stringResource(R.string.library_placeholder_title),
-            icon = Icons.Default.Refresh,
+            body = stringResource(R.string.library_placeholder_body),
+            icon = Icons.Outlined.AutoStories,
+            actionText = stringResource(R.string.library_placeholder_action),
+            onAction = onOpenSearch,
         )
         return
     }
@@ -182,7 +199,10 @@ private fun ActiveList(
                 Text(stringResource(R.string.library_retry_all, failedCount))
             }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm)) {
+        LazyColumn(
+            contentPadding = PaddingValues(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
+        ) {
             items(items, key = { it.id }) { item ->
                 DownloadRow(
                     item = item,
@@ -203,11 +223,15 @@ private fun CompletedList(
     items: List<DownloadEntity>,
     onOpen: (String) -> Unit,
     onRemove: (DownloadEntity) -> Unit,
+    onOpenSearch: () -> Unit,
 ) {
     if (items.isEmpty()) {
         EmptyState(
             title = stringResource(R.string.library_placeholder_title),
-            icon = Icons.Default.CheckCircle,
+            body = stringResource(R.string.library_placeholder_body),
+            icon = Icons.Outlined.AutoStories,
+            actionText = stringResource(R.string.library_placeholder_action),
+            onAction = onOpenSearch,
         )
         return
     }
@@ -223,7 +247,10 @@ private fun CompletedList(
         }
     }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm)) {
+    LazyColumn(
+        contentPadding = PaddingValues(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
+    ) {
         groups.forEach { (labelRes, groupItems) ->
             item(key = "header-$labelRes") {
                 Text(
@@ -231,8 +258,10 @@ private fun CompletedList(
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(
-                        horizontal = AppSpacing.ScreenHorizontal,
-                        vertical = AppSpacing.Md,
+                        start = AppSpacing.ScreenHorizontal,
+                        end = AppSpacing.ScreenHorizontal,
+                        top = AppSpacing.Md,
+                        bottom = AppSpacing.Xs,
                     ),
                 )
             }
@@ -256,15 +285,13 @@ private fun DownloadRow(
     onOpen: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
     val canOpen = item.state == DownloadEntity.STATE_COMPLETED && item.contentUri != null
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = 4.dp)
-            .then(if (canOpen) Modifier.pressScale(interactionSource) else Modifier),
+            .padding(horizontal = AppSpacing.ScreenHorizontal),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -273,99 +300,99 @@ private fun DownloadRow(
                     .fillMaxWidth()
                     .then(
                         if (canOpen) {
-                            Modifier.clickable(
-                                interactionSource = interactionSource,
-                                indication = null,
-                            ) { item.contentUri?.let(onOpen) }
+                            Modifier.clickable { item.contentUri?.let(onOpen) }
                         } else {
                             Modifier
                         },
                     )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(AppSpacing.CardPadding),
             ) {
-            // 状态图标：颜色不是唯一提示，图标形状也能区分。
-            StatusIcon(item)
-            Spacer(Modifier.size(AppSpacing.Md))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                BookCover(
+                    coverUrl = null,
+                    extension = item.format,
+                    contentDescription = null,
+                    widthDp = 200,
+                    modifier = Modifier.size(width = 56.dp, height = 80.dp),
                 )
-                item.author?.let {
+                Spacer(Modifier.size(AppSpacing.IconText))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = stateLabel(item),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (item.state == DownloadEntity.STATE_FAILED) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-            if (item.state == DownloadEntity.STATE_FAILED) {
-                IconButton(onClick = onRetry) {
-                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.library_retry))
-                }
-            }
-            IconButton(onClick = onRemove) {
-                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.detail_remove_download))
-            }
-        }
-        when (item.state) {
-            DownloadEntity.STATE_RUNNING, DownloadEntity.STATE_QUEUED -> {
-                val total = item.totalBytes
-                val percent = if (total > 0) (item.receivedBytes * 100 / total).toInt() else 0
-                LinearProgressIndicator(
-                    progress = { percent.coerceIn(0, 100).div(100f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp)
-                        .height(6.dp),
-                )
-            }
-            DownloadEntity.STATE_FAILED -> {
-                item.error?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        text = item.title,
+                        style = MaterialTheme.typography.titleMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(
-                            horizontal = 14.dp,
-                            vertical = AppSpacing.Sm,
-                        ),
                     )
+                    item.author?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = stateLabel(item),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (item.state == DownloadEntity.STATE_FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    if (item.totalBytes > 0) {
+                        Text(
+                            text = stringResource(
+                                R.string.library_size_progress,
+                                formatBytes(item.receivedBytes),
+                                formatBytes(item.totalBytes),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (item.state == DownloadEntity.STATE_FAILED) {
+                    IconButton(onClick = onRetry) {
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.library_retry))
+                    }
+                }
+                IconButton(onClick = onRemove) {
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.detail_remove_download))
+                }
+            }
+            when (item.state) {
+                DownloadEntity.STATE_RUNNING, DownloadEntity.STATE_QUEUED -> {
+                    val total = item.totalBytes
+                    val percent = if (total > 0) (item.receivedBytes * 100 / total).toInt() else 0
+                    LinearProgressIndicator(
+                        progress = { percent.coerceIn(0, 100).div(100f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = AppSpacing.CardPadding, end = AppSpacing.CardPadding, bottom = AppSpacing.CardPadding)
+                            .height(6.dp),
+                        strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    )
+                }
+                DownloadEntity.STATE_FAILED -> {
+                    item.error?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(
+                                start = AppSpacing.CardPadding,
+                                end = AppSpacing.CardPadding,
+                                bottom = AppSpacing.CardPadding,
+                            ),
+                        )
+                    }
                 }
             }
         }
     }
-}
-}
-
-@Composable
-private fun StatusIcon(item: DownloadEntity) {
-    val (icon, tint) = when (item.state) {
-        DownloadEntity.STATE_COMPLETED -> Icons.Default.CheckCircle to MaterialTheme.colorScheme.primary
-        DownloadEntity.STATE_FAILED -> Icons.Default.Error to MaterialTheme.colorScheme.error
-        else -> Icons.Default.Refresh to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = tint,
-        modifier = Modifier.size(24.dp),
-    )
 }
 
 @Composable
@@ -382,4 +409,17 @@ private fun stateLabel(item: DownloadEntity): String = when (item.state) {
         }
     DownloadEntity.STATE_COMPLETED -> stringResource(R.string.download_state_completed)
     else -> stringResource(R.string.download_state_failed)
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes <= 0) return "0 B"
+    val kb = 1024.0
+    val mb = kb * 1024
+    val gb = mb * 1024
+    return when {
+        bytes >= gb -> String.format(Locale.ROOT, "%.2f GB", bytes / gb)
+        bytes >= mb -> String.format(Locale.ROOT, "%.1f MB", bytes / mb)
+        bytes >= kb -> String.format(Locale.ROOT, "%.0f KB", bytes / kb)
+        else -> "$bytes B"
+    }
 }

@@ -10,9 +10,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
@@ -42,7 +42,7 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
-import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
+import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 import io.github.minglaiyo.zlibx.core.ui.BookGridCard
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
 import io.github.minglaiyo.zlibx.feature.feed.ui.FeedUiState
@@ -144,20 +144,19 @@ private fun FeedContent(
         }
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(minSize = 110.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+            columns = GridCells.Adaptive(minSize = 104.dp),
+            contentPadding = PaddingValues(horizontal = AppSpacing.ScreenHorizontal, vertical = 16.dp),
             modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            itemsIndexed(state.books, key = { _, book -> "${book.id}-${book.format ?: ""}" }) { index, book ->
+            items(state.books, key = { "${it.id}-${it.format ?: ""}" }) { book ->
                 BookGridCard(
                     title = book.title,
                     metaLine = book.metaLine,
                     coverUrl = book.coverUrl,
                     extension = book.format,
                     onClick = click(book),
-                    modifier = Modifier.staggerEntrance(index),
                 )
             }
             if (state.loadingMore) {
@@ -170,8 +169,12 @@ private fun FeedContent(
             }
         }
     } else {
-        LazyColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(state.books, key = { _, book -> "${book.id}-${book.format ?: ""}" }) { index, book ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
+        ) {
+            items(state.books, key = { "${it.id}-${it.format ?: ""}" }) { book ->
                 BookListRow(
                     title = book.title,
                     author = book.author,
@@ -179,7 +182,6 @@ private fun FeedContent(
                     coverUrl = book.coverUrl,
                     extension = book.format,
                     onClick = click(book),
-                    modifier = Modifier.staggerEntrance(index),
                 )
             }
             if (state.loadingMore) {

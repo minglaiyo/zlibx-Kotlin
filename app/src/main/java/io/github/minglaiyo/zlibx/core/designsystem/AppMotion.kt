@@ -9,20 +9,20 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 
 /**
- * 统一动效令牌（对应设计文档 §5 / §6.1）。
- *
- * 目标：快速、克制、连续。同类交互复用同一时长与缓动，业务代码里
- * 不散落 magic number。动画只反映状态，不负责状态本身。
+ * 统一动效令牌（对应设计文档 §8.1）：
+ * 点击反馈 100ms / Switch 180ms / Chip 180ms / 底部导航 200ms /
+ * Tab 切换 200ms / 页面切换 250ms / 图书卡片进入 250ms /
+ * 空状态进入 350ms / 封面加载 250ms。
  */
 object AppMotion {
-    /** 极短反馈：按钮按下、图标反馈。 */
-    const val Instant = 80
-    /** 快速：Chip / Tab 选中、菜单、Toolbar 显隐。 */
-    const val Fast = 120
-    /** 标准：小展开、列表局部变化、淡入淡出。 */
+    /** 点击反馈。 */
+    const val Instant = 100
+    /** Switch / Chip 状态。 */
+    const val Fast = 180
+    /** 标准：导航、Tab、淡入淡出。 */
     const val Standard = 200
-    /** 强调：页面前进 / 返回、容器尺寸变化。 */
-    const val Emphasized = 280
+    /** 页面切换 / 卡片进入 / 封面。 */
+    const val Emphasized = 250
 
     /** 标准缓动：Material 3 的 emphasized 曲线。 */
     val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
@@ -49,16 +49,25 @@ object AppMotion {
     fun <T> interactiveSpring(): FiniteAnimationSpec<T> =
         spring(dampingRatio = 0.8f, stiffness = 400f)
 
-    /** 展开区块专用时长。 */
+    /** 展开区块 / 空状态进入专用时长。 */
     object Expand {
-        const val Enter = 220
+        const val Enter = 250
         const val Exit = 180
+        /** 空状态进入。 */
+        const val EmptyEnter = 350
     }
 
     /** 页面转场专用时长。 */
     object Navigation {
-        const val Forward = 280
-        const val Pop = 280
+        const val Forward = 250
+        const val Pop = 250
         const val TopLevel = 200
+    }
+
+    /** 列表与封面。 */
+    object Content {
+        const val CardEnter = 250
+        const val Cover = 250
+        const val Tab = 200
     }
 }

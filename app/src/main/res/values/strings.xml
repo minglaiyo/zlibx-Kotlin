@@ -42,7 +42,10 @@
     <string name="search_filter_zlibrary_only">高级搜索仅对 Z-Library 源生效</string>
 
     <string name="library_placeholder_title">书架还是空的</string>
-    <string name="library_placeholder_body">收藏、书单、下载记录从阶段 4 开始按账号隔离落库。</string>
+    <string name="library_placeholder_body">去搜索或下载书籍，开始阅读吧～</string>
+    <string name="library_placeholder_action">去搜索</string>
+    <string name="library_size_progress">%1$s / %2$s</string>
+    <string name="library_search">搜索书籍</string>
 
     <string name="detail_title">书籍详情</string>
     <string name="detail_download">下载</string>
@@ -78,6 +81,7 @@
     <string name="favorites_empty">收藏夹还是空的</string>
     <string name="favorites_not_logged_in">登录后即可看到你的收藏书架</string>
     <string name="favorites_error">收藏列表加载失败</string>
+    <string name="favorites_toggle_layout">切换网格或列表布局</string>
 
     <string name="history_title">浏览历史</string>
     <string name="history_empty">还没有浏览记录</string>
@@ -142,6 +146,9 @@
     <string name="settings_wifi_only_summary">移动网络下暂停队列</string>
     <string name="settings_blocked_keywords">屏蔽关键词</string>
     <string name="settings_blocked_keywords_summary">含关键词的书不会出现在新搜索结果里</string>
+    <string name="settings_blocked_keywords_count">已配置 %1$d 个关键词</string>
+    <string name="settings_blocked_keywords_manage">管理与添加</string>
+    <string name="settings_blocked_keywords_collapse">收起</string>
     <string name="settings_blocked_keyword_hint">输入关键词</string>
     <string name="settings_blocked_keyword_add">添加</string>
     <string name="settings_blocked_keyword_remove">删除这个关键词</string>

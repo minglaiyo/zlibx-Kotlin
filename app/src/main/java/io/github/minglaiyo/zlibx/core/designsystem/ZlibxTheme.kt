@@ -19,39 +19,39 @@ import androidx.compose.ui.unit.sp
 import io.github.minglaiyo.zlibx.core.datastore.ThemeMode
 
 /*
- * 完整 M3 静态配色（设计文档 §2.2）。Light / Dark 分别设计，不做简单反色。
- * 主色为克制的中性绿，仅用于主操作、选中态与少量强调；Surface 通过
- * surfaceContainer* 层级区分，而不是投影或渐变。
+ * 应用默认配色（设计文档 §2.1）：柔和灰粉色主色、中性灰紫色次级色、
+ * 暖白背景与轻微粉色表面；低对比度边框，遵循 Material 3 错误色体系。
+ * 支持 Android 12+ 动态取色，关闭时回退到这组默认配色。
  */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF1F6F5C),
+    primary = Color(0xFF8C5A66),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFB4F1DC),
-    onPrimaryContainer = Color(0xFF00201A),
-    secondary = Color(0xFF4B635B),
+    primaryContainer = Color(0xFFFFD9E1),
+    onPrimaryContainer = Color(0xFF3B0717),
+    secondary = Color(0xFF6E5A73),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFCEDBD5),
-    onSecondaryContainer = Color(0xFF0A1F1A),
-    tertiary = Color(0xFF3F6372),
+    secondaryContainer = Color(0xFFEDDCEC),
+    onSecondaryContainer = Color(0xFF26152B),
+    tertiary = Color(0xFF7A5A62),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFC2E4F5),
-    onTertiaryContainer = Color(0xFF001F2A),
-    background = Color(0xFFFCFDF9),
-    onBackground = Color(0xFF1A1C19),
-    surface = Color(0xFFFCFDF9),
-    onSurface = Color(0xFF1A1C19),
-    surfaceVariant = Color(0xFFDCE5E0),
-    onSurfaceVariant = Color(0xFF3F4945),
+    tertiaryContainer = Color(0xFFFFD9E0),
+    onTertiaryContainer = Color(0xFF2E141B),
+    background = Color(0xFFFFF8F8),
+    onBackground = Color(0xFF22191B),
+    surface = Color(0xFFFFF8F8),
+    onSurface = Color(0xFF22191B),
+    surfaceVariant = Color(0xFFF0DDE2),
+    onSurfaceVariant = Color(0xFF534347),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF6F8F4),
-    surfaceContainer = Color(0xFFF0F3EE),
-    surfaceContainerHigh = Color(0xFFEAEEE8),
-    surfaceContainerHighest = Color(0xFFE4E8E2),
-    outline = Color(0xFF6B7670),
-    outlineVariant = Color(0xFFBAC4BE),
-    inverseSurface = Color(0xFF2F322E),
-    inverseOnSurface = Color(0xFFF0F3EE),
-    inversePrimary = Color(0xFF84D8C0),
+    surfaceContainerLow = Color(0xFFFDF2F4),
+    surfaceContainer = Color(0xFFF9ECEF),
+    surfaceContainerHigh = Color(0xFFF3E4E7),
+    surfaceContainerHighest = Color(0xFFEDDEE1),
+    outline = Color(0xFF857377),
+    outlineVariant = Color(0xFFD6C2C7),
+    inverseSurface = Color(0xFF382E31),
+    inverseOnSurface = Color(0xFFFBEFF0),
+    inversePrimary = Color(0xFFFFB1C5),
     error = Color(0xFFBA1A1A),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFDAD6),
@@ -60,34 +60,34 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF84D8C0),
-    onPrimary = Color(0xFF00382D),
-    primaryContainer = Color(0xFF005143),
-    onPrimaryContainer = Color(0xFFB4F1DC),
-    secondary = Color(0xFFB3CCC1),
-    onSecondary = Color(0xFF1E352D),
-    secondaryContainer = Color(0xFF354C43),
-    onSecondaryContainer = Color(0xFFCFE9DE),
-    tertiary = Color(0xFFA6CCDC),
-    onTertiary = Color(0xFF083444),
-    tertiaryContainer = Color(0xFF254A5A),
-    onTertiaryContainer = Color(0xFFC2E4F5),
-    background = Color(0xFF131614),
-    onBackground = Color(0xFFE2E6E0),
-    surface = Color(0xFF131614),
-    onSurface = Color(0xFFE2E6E0),
-    surfaceVariant = Color(0xFF3F4945),
-    onSurfaceVariant = Color(0xFFBEC9C3),
-    surfaceContainerLowest = Color(0xFF0E110F),
-    surfaceContainerLow = Color(0xFF1B1F1C),
-    surfaceContainer = Color(0xFF1F2421),
-    surfaceContainerHigh = Color(0xFF292E2B),
-    surfaceContainerHighest = Color(0xFF343935),
-    outline = Color(0xFF89948E),
-    outlineVariant = Color(0xFF404A45),
-    inverseSurface = Color(0xFFE2E6E0),
-    inverseOnSurface = Color(0xFF2F322E),
-    inversePrimary = Color(0xFF1F6F5C),
+    primary = Color(0xFFFFB1C5),
+    onPrimary = Color(0xFF541D2D),
+    primaryContainer = Color(0xFF6E3344),
+    onPrimaryContainer = Color(0xFFFFD9E1),
+    secondary = Color(0xFFD5BFCB),
+    onSecondary = Color(0xFF3A2D36),
+    secondaryContainer = Color(0xFF52414C),
+    onSecondaryContainer = Color(0xFFF2DCE7),
+    tertiary = Color(0xFFE3BDC6),
+    onTertiary = Color(0xFF45262E),
+    tertiaryContainer = Color(0xFF5E3C44),
+    onTertiaryContainer = Color(0xFFFFD9E0),
+    background = Color(0xFF1A1113),
+    onBackground = Color(0xFFEFDFE1),
+    surface = Color(0xFF1A1113),
+    onSurface = Color(0xFFEFDFE1),
+    surfaceVariant = Color(0xFF524347),
+    onSurfaceVariant = Color(0xFFD6C2C6),
+    surfaceContainerLowest = Color(0xFF140C0E),
+    surfaceContainerLow = Color(0xFF221A1C),
+    surfaceContainer = Color(0xFF271F21),
+    surfaceContainerHigh = Color(0xFF322A2C),
+    surfaceContainerHighest = Color(0xFF3D3436),
+    outline = Color(0xFF9F8C90),
+    outlineVariant = Color(0xFF524347),
+    inverseSurface = Color(0xFFEFDFE1),
+    inverseOnSurface = Color(0xFF382E31),
+    inversePrimary = Color(0xFF8C5A66),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
@@ -96,34 +96,35 @@ private val DarkColors = darkColorScheme(
 )
 
 /**
- * 应用 Typography（MD3 Expressive 字阶）：display/headline 更大字重、字距收紧；
- * title 拉开层级；body/label 保持可读性只微调字重。系统默认 sans-serif。
+ * 应用 Typography（设计文档 §2.2）：
+ * 页面标题 28sp Bold / 分组标题 20sp SemiBold / 卡片标题 18sp SemiBold /
+ * 正文 16sp Medium / 辅助说明 14sp Normal / 次要信息 12sp Normal。
  */
 private val AppTypography = Typography(
-    displayLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 60.sp, lineHeight = 64.sp, letterSpacing = (-0.5).sp),
-    displayMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 48.sp, lineHeight = 52.sp, letterSpacing = (-0.25).sp),
-    displaySmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 38.sp, lineHeight = 44.sp, letterSpacing = 0.sp),
-    headlineLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.25).sp),
-    headlineMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = 0.sp),
-    headlineSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = 0.sp),
-    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = 0.sp),
-    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.1.sp),
-    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-    bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.25.sp),
-    bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.25.sp),
-    bodySmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.4.sp),
-    labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-    labelMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp),
-    labelSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp),
+    displayLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 48.sp, lineHeight = 56.sp, letterSpacing = 0.sp),
+    displayMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 48.sp, letterSpacing = 0.sp),
+    displaySmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 34.sp, lineHeight = 42.sp, letterSpacing = 0.sp),
+    headlineLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = 0.sp),
+    headlineMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 38.sp, letterSpacing = 0.sp),
+    headlineSmall = TextStyle(fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 36.sp, letterSpacing = 0.sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 28.sp, letterSpacing = 0.sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp, letterSpacing = 0.sp),
+    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = 0.sp),
+    bodyLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.sp),
+    bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
+    bodySmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.2.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
+    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.3.sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.3.sp),
 )
 
 /**
- * 语义色（设计文档 §2.2 token）。成功/警告在 M3 ColorScheme 中无对应角色，
+ * 语义色（设计文档 §2.1 token）。成功/警告在 M3 ColorScheme 中无对应角色，
  * 这里基于色板语义色定义一组稳定值；其余直接映射到 M3 角色。
  */
 object AppColors {
-    val successLight = Color(0xFF1B6E3C)
-    val successDark = Color(0xFF6DD58C)
+    val successLight = Color(0xFF2E6B47)
+    val successDark = Color(0xFF7DD6A0)
     val warningLight = Color(0xFF8A5A00)
     val warningDark = Color(0xFFE8C15A)
 }
@@ -175,9 +176,8 @@ fun ZlibxTheme(
         colorScheme = colorScheme,
         typography = AppTypography,
         shapes = AppShapes,
-        // MD3 Expressive 物理动效方案：组件内部动画与
-        // MaterialTheme.motionScheme 取的 spring token 统一走表现力曲线。
-        motionScheme = MotionScheme.expressive(),
+        // 克制的标准 Material 动效方案，避免夸张弹簧与过度位移（文档 §1.2 / §8）。
+        motionScheme = MotionScheme.standard(),
         content = content,
     )
 }

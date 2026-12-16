@@ -5,8 +5,8 @@ import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
 /**
- * 间距令牌（设计文档 §2.3 / §4.1）：统一 4dp 基准。
- * 页面左右边距通常 16dp；大屏通过 [AppTokens.ContentMaxWidth] 限制宽度。
+ * 间距令牌（设计文档 §2.3）：页面左右边距 20dp、卡片之间 12dp、
+ * 分组之间 24dp、卡片内部 16dp、图标与文字 12dp。
  */
 object AppSpacing {
     val Xs = 4.dp
@@ -17,23 +17,38 @@ object AppSpacing {
     val XxL = 24.dp
     val Huge = 32.dp
     /** 页面左右标准边距。 */
-    val ScreenHorizontal = 16.dp
+    val ScreenHorizontal = 20.dp
     /** 列表项垂直内边距。 */
     val RowVertical = 12.dp
+    /** 卡片内部统一内边距。 */
+    val CardPadding = 16.dp
+    /** 卡片之间的统一间距。 */
+    val CardSpacing = 12.dp
+    /** 分组之间的统一间距。 */
+    val GroupSpacing = 24.dp
+    /** 图标与文字之间的统一间距。 */
+    val IconText = 12.dp
 }
 
 /**
- * 圆角令牌（MD3 Expressive 阶梯）：整体比 MD3 基线放大一档。
- * extraSmall 供 chip 内嵌元素，small 供封面，medium 供容器，
- * large 供列表卡，extraLarge 供浮岛 / 大卡片。
+ * 圆角令牌（设计文档 §2.3）：
+ * 大型信息卡片 24dp、普通卡片 18dp、搜索框 28dp、按钮 16dp、
+ * Chip 胶囊形、图书封面 10dp。
  */
 object AppRadius {
     val ExtraSmall = 8.dp
-    val Small = 12.dp
-    val Medium = 20.dp
-    val Large = 28.dp
-    val ExtraLarge = 36.dp
-    val Full = 50
+    /** 图书封面与小型元素。 */
+    val Small = 10.dp
+    /** 普通卡片。 */
+    val Medium = 18.dp
+    /** 大型信息卡片。 */
+    val Large = 24.dp
+    /** 搜索框 / 大容器。 */
+    val ExtraLarge = 28.dp
+    /** 按钮。 */
+    val Button = 16.dp
+    /** 百分比圆角（胶囊形）。 */
+    const val PillPercent = 50
 }
 
 /** 内容尺寸令牌（文档 §4.1）：封面宽度约 56–68dp，比例约 0.68–0.72。 */
@@ -41,8 +56,8 @@ object AppSizes {
     /** 列表封面宽 60dp，高 88dp（比例 ≈0.68）。 */
     val CoverWidth = 60.dp
     val CoverHeight = 88.dp
-    /** 网格封面高度按列宽自适应，最小列宽 112dp。 */
-    val GridMinWidth = 112.dp
+    /** 网格最小列宽 104dp（设计文档 §4.3）。 */
+    val GridMinWidth = 104.dp
     /** 详情页大封面。 */
     val DetailCoverWidth = 168.dp
     val DetailCoverHeight = 244.dp
@@ -56,7 +71,7 @@ object AppSizes {
     val DrawerBreakpointDp = 840
 }
 
-/** 应用统一 Shapes，注入 MaterialTheme（MD3 Expressive 大圆角阶梯）。 */
+/** 应用统一 Shapes，注入 MaterialTheme（克制圆角阶梯）。 */
 val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(AppRadius.ExtraSmall),
     small = RoundedCornerShape(AppRadius.Small),

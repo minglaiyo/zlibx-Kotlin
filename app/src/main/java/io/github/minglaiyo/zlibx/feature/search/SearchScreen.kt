@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -31,7 +31,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,11 +68,11 @@ import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
+import io.github.minglaiyo.zlibx.core.designsystem.AppRadius
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
-import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
@@ -218,10 +218,10 @@ fun SearchContent(
                             }
                         }
                     } else {
-                        itemsIndexed(
+                        items(
                             items = status.books,
-                            key = { _, book -> "${book.source.name}-${book.id}" },
-                        ) { index, book ->
+                            key = { book -> "${book.source.name}-${book.id}" },
+                        ) { book ->
                             BookListRow(
                                 title = book.title,
                                 author = book.author,
@@ -229,9 +229,7 @@ fun SearchContent(
                                 coverUrl = book.coverUrl,
                                 extension = book.format,
                                 onClick = { onBookClick(book) },
-                                modifier = Modifier
-                                    .staggerEntrance(index)
-                                    .animateItem(),
+                                modifier = Modifier.animateItem(),
                             )
                         }
                         item(key = "load-more") {
@@ -295,7 +293,7 @@ private fun SearchInputRow(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(percent = 50),
+            shape = RoundedCornerShape(AppRadius.ExtraLarge),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         )
@@ -342,30 +340,37 @@ private fun SourceSelector(selected: SearchSource, onSelect: (SearchSource) -> U
 private fun DiscoveryChips(
     onOpenFeed: (io.github.minglaiyo.zlibx.feature.feed.ui.FeedType) -> Unit,
 ) {
+    val chipShape = RoundedCornerShape(percent = AppRadius.PillPercent)
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
     ) {
-        AssistChip(
+        FilterChip(
+            selected = false,
             onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.POPULAR) },
             label = { Text(stringResource(R.string.feed_popular_title)) },
             leadingIcon = {
                 Icon(Icons.Default.LocalFireDepartment, contentDescription = null, Modifier.size(18.dp))
             },
+            shape = chipShape,
         )
-        AssistChip(
+        FilterChip(
+            selected = false,
             onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.RECENT) },
             label = { Text(stringResource(R.string.feed_recent_title)) },
             leadingIcon = {
                 Icon(Icons.Default.FiberNew, contentDescription = null, Modifier.size(18.dp))
             },
+            shape = chipShape,
         )
-        AssistChip(
+        FilterChip(
+            selected = false,
             onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.RANDOM) },
             label = { Text(stringResource(R.string.feed_random_title)) },
             leadingIcon = {
                 Icon(Icons.Default.Shuffle, contentDescription = null, Modifier.size(18.dp))
             },
+            shape = chipShape,
         )
     }
 }
@@ -390,7 +395,7 @@ private fun RecentSearches(
         ) {
             Text(
                 text = stringResource(R.string.search_recent),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
             )
             if (state.recentSearches.isNotEmpty()) {
                 TextButton(onClick = onClearHistory) {
@@ -419,6 +424,7 @@ private fun RecentSearches(
                     selected = false,
                     onClick = { onHistorySearch(keyword) },
                     label = { Text(keyword) },
+                    shape = RoundedCornerShape(percent = AppRadius.PillPercent),
                     leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
                     trailingIcon = {
                         Icon(
@@ -451,7 +457,10 @@ private fun LoadMoreRow(
                 modifier = Modifier.size(24.dp),
                 strokeWidth = 2.dp,
             )
-            hasMore -> androidx.compose.material3.Button(onClick = onLoadMore) {
+            hasMore -> androidx.compose.material3.Button(
+                onClick = onLoadMore,
+                shape = RoundedCornerShape(AppRadius.Button),
+            ) {
                 Text(stringResource(R.string.search_load_more))
             }
             else -> Text(

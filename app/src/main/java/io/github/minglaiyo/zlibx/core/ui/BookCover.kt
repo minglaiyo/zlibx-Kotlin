@@ -9,16 +9,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import java.util.Locale
 
 /**
- * 统一封面组件（设计文档 §4 / §4.1）：固定尺寸与比例、加载占位色块、
- * 失败回落统一格式占位、圆角、内容描述。封面保持原色，不套滤镜。
- *
- * 加载过程不做淡入动画，避免长列表滚动时的封面闪烁（文档 §4.1）。
+ * 统一封面组件（设计文档 §4.3 / §4.4）：固定尺寸与比例、加载占位色块、
+ * 失败回落统一占位、10dp 圆角。加载成功使用 Coil Crossfade（250ms），
+ * 占位阶段保持低对比度表面，避免闪烁。
  */
 @Composable
 fun BookCover(
@@ -29,6 +30,7 @@ fun BookCover(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
 ) {
+    val context = LocalContext.current
     val placeholder: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
@@ -49,7 +51,10 @@ fun BookCover(
             placeholder()
         } else {
             SubcomposeAsyncImage(
-                model = model,
+                model = ImageRequest.Builder(context)
+                    .data(model)
+                    .crossfade(AppMotion.Content.Cover)
+                    .build(),
                 contentDescription = contentDescription,
                 contentScale = contentScale,
                 modifier = Modifier.fillMaxSize(),

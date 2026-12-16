@@ -45,7 +45,6 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
 import io.github.minglaiyo.zlibx.core.designsystem.pressScale
-import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
 import io.github.minglaiyo.zlibx.core.ui.CoverUrl
 import io.github.minglaiyo.zlibx.feature.booklist.data.RelatedBooklist
 import io.github.minglaiyo.zlibx.feature.booklist.ui.RelatedBooklistsUiState
@@ -104,7 +103,6 @@ private fun RelatedBooklistGrid(
             RelatedBooklistCard(
                 list = list,
                 onClick = { onOpenBooklist(list) },
-                modifier = Modifier.staggerEntrance(index),
             )
         }
     }

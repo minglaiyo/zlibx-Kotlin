@@ -71,7 +71,6 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
 import io.github.minglaiyo.zlibx.core.designsystem.pressScale
-import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
 import io.github.minglaiyo.zlibx.core.ui.CoverUrl
 import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistCard
 import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistsSection
@@ -280,7 +279,6 @@ private fun BooklistCards(
                 onTogglePublic = { onTogglePublic(card) },
                 onEdit = { onEdit(card) },
                 onDelete = { onDelete(card) },
-                modifier = Modifier.staggerEntrance(index),
             )
         }
         item {

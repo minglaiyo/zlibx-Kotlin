@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
@@ -42,8 +42,9 @@ import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.common.userFacingText
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
+import io.github.minglaiyo.zlibx.core.designsystem.components.GridLoadingState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
-import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
+import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 import io.github.minglaiyo.zlibx.core.ui.BookGridCard
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
 import io.github.minglaiyo.zlibx.feature.favorites.ui.FavoritesStatus
@@ -86,14 +87,14 @@ fun FavoritesScreen(
                     IconButton(onClick = { gridMode = !gridMode }) {
                         Icon(
                             if (gridMode) Icons.Filled.ViewList else Icons.Filled.GridView,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.favorites_toggle_layout),
                         )
                     }
                     IconButton(onClick = onOpenBooklists) {
                         Icon(Icons.Filled.Bookmarks, contentDescription = stringResource(R.string.my_booklists_title))
                     }
                     IconButton(onClick = onOpenHistory) {
-                        Icon(Icons.Filled.History, contentDescription = null)
+                        Icon(Icons.Filled.History, contentDescription = stringResource(R.string.history_title))
                     }
                 },
             )
@@ -106,7 +107,11 @@ fun FavoritesScreen(
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
         ) {
             when (val s = status) {
-                is FavoritesStatus.Loading -> LoadingState(rows = 5)
+                is FavoritesStatus.Loading -> if (gridMode) {
+                    GridLoadingState()
+                } else {
+                    LoadingState(rows = 5)
+                }
 
                 is FavoritesStatus.NotLoggedIn -> EmptyState(
                     title = stringResource(R.string.favorites_not_logged_in),
@@ -142,20 +147,22 @@ private fun BookList(
 ) {
     if (gridMode) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 110.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+            columns = GridCells.Adaptive(minSize = 104.dp),
+            contentPadding = PaddingValues(
+                horizontal = AppSpacing.ScreenHorizontal,
+                vertical = 16.dp,
+            ),
             modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            itemsIndexed(books, key = { _, it -> "${it.id}-${it.format}" }) { index, book ->
+            items(books, key = { "${it.id}-${it.format}" }) { book ->
                 BookGridCard(
                     title = book.title,
                     metaLine = book.metaLine,
                     coverUrl = book.coverUrl,
                     extension = book.format,
                     onClick = book.openDetail(onBookClick),
-                    modifier = Modifier.staggerEntrance(index),
                 )
             }
         }
@@ -171,8 +178,13 @@ private fun BookList(
         LaunchedEffect(nearEnd, books.size) {
             if (nearEnd) onLoadMore()
         }
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(books, key = { _, it -> "${it.id}-${it.format}" }) { index, book ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
+        ) {
+            items(books, key = { "${it.id}-${it.format}" }) { book ->
                 BookListRow(
                     title = book.title,
                     author = book.author,
@@ -180,11 +192,7 @@ private fun BookList(
                     coverUrl = book.coverUrl,
                     extension = book.format,
                     onClick = book.openDetail(onBookClick),
-                    modifier = Modifier.staggerEntrance(index),
                 )
-            }
-            item {
-                androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 24.dp))
             }
         }
     }

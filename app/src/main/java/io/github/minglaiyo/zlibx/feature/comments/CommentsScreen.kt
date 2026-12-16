@@ -54,7 +54,6 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
-import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
 import io.github.minglaiyo.zlibx.feature.comments.data.BookComment
 import io.github.minglaiyo.zlibx.feature.comments.ui.CommentsViewModel
 
@@ -131,7 +130,6 @@ private fun CommentList(
                 onLike = { viewModel.like(comment) },
                 onReply = { viewModel.beginReply(comment) },
                 onDelete = { viewModel.delete(comment) },
-                modifier = Modifier.staggerEntrance(index),
             )
         }
         if (state.visibleCount < state.comments.size) {

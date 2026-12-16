@@ -24,7 +24,6 @@ import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
 import io.github.minglaiyo.zlibx.core.designsystem.components.ConfirmDialog
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
-import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
 import io.github.minglaiyo.zlibx.feature.history.data.ViewHistoryItem
 import io.github.minglaiyo.zlibx.feature.history.ui.ViewHistoryViewModel
@@ -77,7 +76,6 @@ fun ViewHistoryScreen(
                     ViewHistoryRow(
                         item = item,
                         onBookClick = onBookClick,
-                        modifier = Modifier.staggerEntrance(index),
                     )
                 }
             }

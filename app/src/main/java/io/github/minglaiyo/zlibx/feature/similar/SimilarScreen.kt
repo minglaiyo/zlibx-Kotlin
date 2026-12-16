@@ -33,7 +33,6 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
-import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
 import io.github.minglaiyo.zlibx.core.ui.BookGridCard
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
 import io.github.minglaiyo.zlibx.feature.similar.ui.SimilarStatus
@@ -103,7 +102,6 @@ fun SimilarScreen(
                                     coverUrl = book.coverUrl,
                                     extension = book.format,
                                     onClick = book.openDetail(onBookClick),
-                                    modifier = Modifier.staggerEntrance(index),
                                 )
                             }
                         }
@@ -117,7 +115,6 @@ fun SimilarScreen(
                                     coverUrl = book.coverUrl,
                                     extension = book.format,
                                     onClick = book.openDetail(onBookClick),
-                                    modifier = Modifier.staggerEntrance(index),
                                 )
                             }
                         }
