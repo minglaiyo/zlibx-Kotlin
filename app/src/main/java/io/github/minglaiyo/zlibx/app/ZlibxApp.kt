@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -125,6 +129,11 @@ fun ZlibxApp() {
 
             Scaffold(
                 modifier = Modifier.weight(1f),
+                // 沉浸式：顶部不消费 inset，状态栏区域交给页面自己的
+                // TopAppBar 绘制背景；底部保留系统导航栏与左右安全区。
+                contentWindowInsets = WindowInsets.systemBars.only(
+                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                ),
                 bottomBar = {
                     if (!useRail && showNavigation) {
                         AppBottomNavigationBar(

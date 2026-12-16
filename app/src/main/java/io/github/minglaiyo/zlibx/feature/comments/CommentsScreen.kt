@@ -1,6 +1,7 @@
 package io.github.minglaiyo.zlibx.feature.comments
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,6 +70,7 @@ fun CommentsScreen(
         state.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() }
     }
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             AppTopBar(

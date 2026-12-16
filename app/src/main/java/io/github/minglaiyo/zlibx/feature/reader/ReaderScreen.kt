@@ -13,6 +13,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,6 +65,7 @@ fun ReaderScreen(
     val webViewHolder = remember { mutableStateOf<WebView?>(null) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar(
                 title = config?.title ?: stringResource(R.string.detail_read_online),
