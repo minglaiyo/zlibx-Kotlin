@@ -84,6 +84,7 @@ import io.github.minglaiyo.zlibx.feature.feed.FeedScreen
 import io.github.minglaiyo.zlibx.feature.feed.ui.FeedType
 import io.github.minglaiyo.zlibx.feature.feed.ui.FeedViewModel
 import io.github.minglaiyo.zlibx.feature.history.ViewHistoryScreen
+import io.github.minglaiyo.zlibx.feature.home.HomeScreen
 import io.github.minglaiyo.zlibx.feature.library.LibraryScreen
 import io.github.minglaiyo.zlibx.feature.reader.ReaderScreen
 import io.github.minglaiyo.zlibx.feature.search.SearchScreen
@@ -374,18 +375,28 @@ private fun AppNavHost(
         popEnterTransition = { AppTransitions.popEnter() },
         popExitTransition = { AppTransitions.popExit() },
     ) {
+        // 首页（发现 / 推荐页）：搜索胶囊 + HOT/NEW 快捷入口 + 随机
+        // 推荐流，布局逻辑对齐 Flutter 原版 HomeTab。
         composable(
             route = TopLevelDestination.SEARCH.route,
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
         ) {
+            HomeScreen(
+                onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) },
+                onOpenFeed = { navController.navigate("$FEED_ROUTE/${it.routeKey}") },
+                onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
+            )
+        }
+        // 搜索页（发现页搜索胶囊点按进入的二级页）。
+        composable(SEARCH_PAGE_ROUTE) {
             SearchScreen(
+                onBack = { navController.popBackStack() },
                 onBookClick = { book ->
                     val hash = book.hash ?: return@SearchScreen
                     val id = book.id.ifBlank { return@SearchScreen }
                     openDetail(id, hash, book.title)
                 },
-                onOpenFeed = { navController.navigate("$FEED_ROUTE/${it.routeKey}") },
             )
         }
         // 带初始查询词的搜索（详情页作者/出版社/分类点击）。
@@ -396,12 +407,12 @@ private fun AppNavHost(
             ),
         ) {
             SearchScreen(
+                onBack = { navController.popBackStack() },
                 onBookClick = { book ->
                     val hash = book.hash ?: return@SearchScreen
                     val id = book.id.ifBlank { return@SearchScreen }
                     openDetail(id, hash, book.title)
                 },
-                onOpenFeed = { navController.navigate("$FEED_ROUTE/${it.routeKey}") },
             )
         }
         // 信息流页：热门 / 最新上架 / 随机推送（type 是路由参数）。
@@ -420,7 +431,7 @@ private fun AppNavHost(
             route = TopLevelDestination.LIBRARY.route,
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
-        ) { LibraryScreen(onOpenSearch = { navController.navigateToTopLevel(TopLevelDestination.SEARCH) }) }
+        ) { LibraryScreen(onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) }) }
         // 账号页（原「收藏」tab）：资料卡 + 我的图书馆/书单/历史/下载入口。
         composable(
             route = TopLevelDestination.ACCOUNT.route,
@@ -603,6 +614,8 @@ const val HISTORY_ROUTE: String = "history"
 const val SIMILAR_ROUTE: String = "similar"
 /** 带初始查询词的搜索路由前缀。 */
 const val SEARCH_QUERY_ROUTE: String = "search_query"
+/** 搜索页路由（发现页搜索胶囊点按进入的二级页）。 */
+const val SEARCH_PAGE_ROUTE: String = "search_page"
 /** 评论页路由前缀：comments/{id}/{title}。 */
 const val COMMENTS_ROUTE: String = "comments"
 /** 作者聚合页路由前缀：author/{name}。 */

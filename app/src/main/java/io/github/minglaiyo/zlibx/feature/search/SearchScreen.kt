@@ -26,13 +26,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FiberNew
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,7 +36,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -57,7 +52,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -72,6 +66,7 @@ import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppRadius
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
+import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
@@ -84,22 +79,23 @@ import io.github.minglaiyo.zlibx.feature.search.ui.SearchUiState
 import io.github.minglaiyo.zlibx.feature.search.ui.SearchViewModel
 
 /**
- * 搜索页（设计文档 §3.3 / §5.5）：
- * 大标题 + 搜索框 + 三源单选 + 发现入口 + 状态驱动的结果区。
+ * 搜索页（设计文档 §3.3 / §5.5）：从首页搜索胶囊点按进入的二级页。
+ * 搜索框 + 三源单选 + 状态驱动的结果区。
  * 首次加载用骨架；搜索框获得焦点只做轻微容器色变化；结果刷新保留
  * 稳定 key 的列表项，用 animateItem 而非逐项入场动画。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
     onBookClick: (SearchBook) -> Unit = {},
-    onOpenFeed: (io.github.minglaiyo.zlibx.feature.feed.ui.FeedType) -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     SearchContent(
         state = state,
+        onBack = onBack,
         onQueryChange = viewModel::onQueryChange,
         onSubmit = { viewModel.submitSearch() },
         onClearQuery = viewModel::clearQuery,
@@ -111,7 +107,6 @@ fun SearchScreen(
         onRetry = viewModel::retry,
         onApplyFilters = viewModel::applyFilters,
         onBookClick = onBookClick,
-        onOpenFeed = onOpenFeed,
         modifier = modifier,
     )
 }
@@ -120,6 +115,7 @@ fun SearchScreen(
 @Composable
 fun SearchContent(
     state: SearchUiState,
+    onBack: () -> Unit = {},
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onClearQuery: () -> Unit,
@@ -131,7 +127,6 @@ fun SearchContent(
     onRetry: () -> Unit,
     onApplyFilters: (SearchFilters) -> Unit = {},
     onBookClick: (SearchBook) -> Unit = {},
-    onOpenFeed: (io.github.minglaiyo.zlibx.feature.feed.ui.FeedType) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -144,20 +139,10 @@ fun SearchContent(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = modifier,
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Text(
-                        stringResource(R.string.search_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
+            AppTopBar(
+                title = stringResource(R.string.search_page_title),
+                onBack = onBack,
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
-                ),
             )
         },
     ) { padding ->
@@ -187,8 +172,6 @@ fun SearchContent(
                     )
                     Spacer(Modifier.height(AppSpacing.Md))
                     SourceSelector(selected = state.source, onSelect = onSourceChange)
-                    Spacer(Modifier.height(AppSpacing.Md))
-                    DiscoveryChips(onOpenFeed = onOpenFeed)
                 }
             }
 
@@ -336,45 +319,6 @@ private fun SourceSelector(selected: SearchSource, onSelect: (SearchSource) -> U
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun DiscoveryChips(
-    onOpenFeed: (io.github.minglaiyo.zlibx.feature.feed.ui.FeedType) -> Unit,
-) {
-    val chipShape = RoundedCornerShape(percent = AppRadius.PillPercent)
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
-    ) {
-        FilterChip(
-            selected = false,
-            onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.POPULAR) },
-            label = { Text(stringResource(R.string.feed_popular_title)) },
-            leadingIcon = {
-                Icon(Icons.Default.LocalFireDepartment, contentDescription = null, Modifier.size(18.dp))
-            },
-            shape = chipShape,
-        )
-        FilterChip(
-            selected = false,
-            onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.RECENT) },
-            label = { Text(stringResource(R.string.feed_recent_title)) },
-            leadingIcon = {
-                Icon(Icons.Default.FiberNew, contentDescription = null, Modifier.size(18.dp))
-            },
-            shape = chipShape,
-        )
-        FilterChip(
-            selected = false,
-            onClick = { onOpenFeed(io.github.minglaiyo.zlibx.feature.feed.ui.FeedType.RANDOM) },
-            label = { Text(stringResource(R.string.feed_random_title)) },
-            leadingIcon = {
-                Icon(Icons.Default.Shuffle, contentDescription = null, Modifier.size(18.dp))
-            },
-            shape = chipShape,
-        )
     }
 }
 
