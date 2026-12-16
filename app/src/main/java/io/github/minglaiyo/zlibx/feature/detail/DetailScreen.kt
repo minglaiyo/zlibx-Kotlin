@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Comment
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
@@ -81,6 +82,8 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ExpandableSection
+import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
+import io.github.minglaiyo.zlibx.core.designsystem.pressScale
 import io.github.minglaiyo.zlibx.core.ui.BookCover
 import io.github.minglaiyo.zlibx.core.ui.CoverUrl
 import io.github.minglaiyo.zlibx.feature.booklist.AddToBooklistDialog
@@ -185,9 +188,7 @@ fun DetailScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (val s = status) {
-                is DetailStatus.Loading -> Box(
-                    Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator() }
+                is DetailStatus.Loading -> LoadingState(rows = 3)
 
                 is DetailStatus.Success -> DetailBody(
                     book = s.book,
@@ -287,14 +288,20 @@ private fun DetailBody(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        // 封面 + 标题 + 作者 + 来源，清晰层级，不铺满装饰背景。
-        Row(
+        // 封面 + 标题 + 作者 + 来源：大圆角 tonal 卡片，清晰层级，不铺满装饰背景。
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = MaterialTheme.shapes.large,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .padding(AppSpacing.Lg),
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.Lg),
+                .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Md),
         ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(AppSpacing.Lg),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.Lg),
+            ) {
             Box {
                 BookCover(
                     coverUrl = book.cover,
@@ -303,7 +310,7 @@ private fun DetailBody(
                     widthDp = 800,
                     modifier = Modifier
                         .size(width = AppSizes.DetailCoverWidth, height = AppSizes.DetailCoverHeight)
-                        .clip(RoundedCornerShape(AppSpacing.Sm))
+                        .clip(MaterialTheme.shapes.medium)
                         .clickable(enabled = !book.cover.isNullOrBlank()) {
                             book.cover?.let(onLongPressCover)
                         },
@@ -359,6 +366,7 @@ private fun DetailBody(
                     )
                 }
             }
+        }
         }
 
         Column(
@@ -454,9 +462,16 @@ private fun BottomActionBar(
     onReadOnline: () -> Unit,
 ) {
     val hasRead = book.readOnlineUrl?.isNotBlank() == true
-    Surface(tonalElevation = 2.dp, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(
+        tonalElevation = 2.dp,
+        shadowElevation = 6.dp,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = AppSpacing.Lg, vertical = AppSpacing.Sm),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.Lg, vertical = AppSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilledTonalIconButton(onClick = onFavorite) {
@@ -636,22 +651,43 @@ private fun InfoSection(
 
 @Composable
 private fun ActionTile(icon: ImageVector, label: String, onClick: () -> Unit) {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = AppSpacing.Lg),
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .pressScale(interactionSource),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f).padding(start = AppSpacing.Md),
-        )
-        Text(
-            stringResource(R.string.detail_open),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f).padding(start = AppSpacing.Md),
+            )
+            Text(
+                stringResource(R.string.detail_open),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Icon(
+                Icons.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

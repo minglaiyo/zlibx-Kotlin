@@ -1,5 +1,6 @@
 package io.github.minglaiyo.zlibx.feature.similar
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,34 +8,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ViewList
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.minglaiyo.zlibx.core.common.userFacingText
 import io.github.minglaiyo.zlibx.R
+import io.github.minglaiyo.zlibx.core.common.userFacingText
+import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
+import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
+import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
+import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
+import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
 import io.github.minglaiyo.zlibx.core.ui.BookGridCard
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
 import io.github.minglaiyo.zlibx.feature.similar.ui.SimilarStatus
@@ -57,13 +56,9 @@ fun SimilarScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
+            AppTopBar(
+                title = title,
+                onBack = onBack,
                 actions = {
                     IconButton(onClick = { gridMode = !gridMode }) {
                         Icon(
@@ -81,38 +76,40 @@ fun SimilarScreen(
                 .padding(padding),
         ) {
             when (val s = status) {
-                is SimilarStatus.Loading -> Box(
-                    Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator() }
+                is SimilarStatus.Loading -> LoadingState(rows = 5)
 
-                is SimilarStatus.Empty -> CenterMessage(stringResource(R.string.similar_empty))
-                is SimilarStatus.Failure -> CenterMessage(
-                    text = s.error?.userFacingText(stringResource(R.string.similar_error))
+                is SimilarStatus.Empty -> EmptyState(
+                    title = stringResource(R.string.similar_empty),
+                )
+                is SimilarStatus.Failure -> ErrorState(
+                    message = s.error?.userFacingText(stringResource(R.string.similar_error))
                         ?: stringResource(R.string.similar_error),
-                    action = stringResource(R.string.search_retry),
-                    onAction = viewModel::load,
+                    retryText = stringResource(R.string.search_retry),
+                    onRetry = viewModel::load,
                 )
                 is SimilarStatus.Loaded -> {
                     if (gridMode) {
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minSize = 110.dp),
-                            contentPadding = PaddingValues(vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                             modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            items(s.books, key = { "${it.id}-${it.format}" }) { book ->
+                            itemsIndexed(s.books, key = { _, it -> "${it.id}-${it.format}" }) { index, book ->
                                 BookGridCard(
                                     title = book.title,
                                     metaLine = book.metaLine,
                                     coverUrl = book.coverUrl,
                                     extension = book.format,
                                     onClick = book.openDetail(onBookClick),
+                                    modifier = Modifier.staggerEntrance(index),
                                 )
                             }
                         }
                     } else {
                         LazyColumn(modifier = Modifier.fillMaxSize()) {
-                            items(s.books, key = { "${it.id}-${it.format}" }) { book ->
+                            itemsIndexed(s.books, key = { _, it -> "${it.id}-${it.format}" }) { index, book ->
                                 BookListRow(
                                     title = book.title,
                                     author = book.author,
@@ -120,6 +117,7 @@ fun SimilarScreen(
                                     coverUrl = book.coverUrl,
                                     extension = book.format,
                                     onClick = book.openDetail(onBookClick),
+                                    modifier = Modifier.staggerEntrance(index),
                                 )
                             }
                         }
@@ -136,26 +134,4 @@ private fun io.github.minglaiyo.zlibx.feature.search.domain.SearchBook.openDetai
     val hash = hash ?: return null
     if (id.isBlank()) return null
     return { onBookClick(id, hash) }
-}
-
-@Composable
-private fun CenterMessage(
-    text: String,
-    action: String? = null,
-    onAction: (() -> Unit)? = null,
-) {
-    androidx.compose.foundation.layout.Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (action != null && onAction != null) {
-            Button(onClick = onAction) { Text(action) }
-        }
-    }
 }

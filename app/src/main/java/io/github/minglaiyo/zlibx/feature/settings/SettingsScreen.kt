@@ -56,6 +56,7 @@ import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.datastore.AppSettings
 import io.github.minglaiyo.zlibx.core.datastore.ThemeMode
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
+import io.github.minglaiyo.zlibx.core.designsystem.pressScale
 
 @Composable
 fun SettingsScreen(
@@ -477,10 +478,16 @@ private fun BlockedKeywordsRow(
 
 @Composable
 private fun NavigationRow(title: String, summary: String, onClick: () -> Unit) {
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .pressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
             .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Md),
         verticalAlignment = Alignment.CenterVertically,
     ) {

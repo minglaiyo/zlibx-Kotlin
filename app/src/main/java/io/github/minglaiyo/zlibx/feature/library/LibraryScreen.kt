@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,13 +25,13 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -52,6 +54,7 @@ import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
+import io.github.minglaiyo.zlibx.core.designsystem.pressScale
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadEntity
 import io.github.minglaiyo.zlibx.feature.library.ui.LibraryTab
 import io.github.minglaiyo.zlibx.feature.library.ui.LibraryViewModel
@@ -253,18 +256,33 @@ private fun DownloadRow(
     onOpen: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (item.state == DownloadEntity.STATE_COMPLETED && item.contentUri != null) {
-                        Modifier.clickable { item.contentUri?.let(onOpen) }
-                    } else Modifier,
-                )
-                .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Md),
-        ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val canOpen = item.state == DownloadEntity.STATE_COMPLETED && item.contentUri != null
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = 4.dp)
+            .then(if (canOpen) Modifier.pressScale(interactionSource) else Modifier),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (canOpen) {
+                            Modifier.clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                            ) { item.contentUri?.let(onOpen) }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
             // 状态图标：颜色不是唯一提示，图标形状也能区分。
             StatusIcon(item)
             Spacer(Modifier.size(AppSpacing.Md))
@@ -311,7 +329,7 @@ private fun DownloadRow(
                     progress = { percent.coerceIn(0, 100).div(100f) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = AppSpacing.ScreenHorizontal)
+                        .padding(horizontal = 14.dp)
                         .height(6.dp),
                 )
             }
@@ -324,19 +342,15 @@ private fun DownloadRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(
-                            horizontal = AppSpacing.ScreenHorizontal,
+                            horizontal = 14.dp,
                             vertical = AppSpacing.Sm,
                         ),
                     )
                 }
             }
         }
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant,
-            thickness = 0.5.dp,
-            modifier = Modifier.padding(horizontal = AppSpacing.ScreenHorizontal),
-        )
     }
+}
 }
 
 @Composable

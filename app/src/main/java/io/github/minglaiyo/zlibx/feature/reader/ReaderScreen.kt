@@ -65,18 +65,9 @@ fun ReaderScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        config?.title ?: stringResource(R.string.detail_read_online),
-                        maxLines = 1,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
+            io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar(
+                title = config?.title ?: stringResource(R.string.detail_read_online),
+                onBack = onBack,
                 actions = {
                     IconButton(onClick = { webViewHolder.value?.reload() }) {
                         Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.reader_refresh))

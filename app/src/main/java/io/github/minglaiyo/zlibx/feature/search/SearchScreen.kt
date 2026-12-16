@@ -17,8 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -71,7 +72,8 @@ import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
-import io.github.minglaiyo.zlibx.core.ui.BookCover
+import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
+import io.github.minglaiyo.zlibx.core.ui.BookListRow
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
@@ -216,14 +218,19 @@ fun SearchContent(
                             }
                         }
                     } else {
-                        items(
+                        itemsIndexed(
                             items = status.books,
-                            key = { book -> "${book.source.name}-${book.id}" },
-                        ) { book ->
-                            BookRow(
-                                book = book,
+                            key = { _, book -> "${book.source.name}-${book.id}" },
+                        ) { index, book ->
+                            BookListRow(
+                                title = book.title,
+                                author = book.author,
+                                metaLine = book.metaLine,
+                                coverUrl = book.coverUrl,
+                                extension = book.format,
+                                onClick = { onBookClick(book) },
                                 modifier = Modifier
-                                    .clickable { onBookClick(book) }
+                                    .staggerEntrance(index)
                                     .animateItem(),
                             )
                         }
@@ -288,7 +295,7 @@ private fun SearchInputRow(
                 }
             },
             singleLine = true,
-            shape = MaterialTheme.shapes.large,
+            shape = RoundedCornerShape(percent = 50),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         )
@@ -453,51 +460,6 @@ private fun LoadMoreRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-@Composable
-private fun BookRow(book: SearchBook, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Sm),
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.Md),
-    ) {
-        BookCover(
-            coverUrl = book.coverUrl,
-            extension = book.format,
-            contentDescription = null,
-            widthDp = 200,
-            modifier = Modifier.size(width = 56.dp, height = 80.dp),
-        )
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = book.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            book.author?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val meta = book.metaLine
-            if (meta.isNotEmpty()) {
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }

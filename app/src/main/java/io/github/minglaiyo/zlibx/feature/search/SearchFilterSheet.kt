@@ -66,7 +66,11 @@ fun SearchFilterSheet(
         exact = exact,
     )
 
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = modifier) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -97,6 +101,7 @@ fun SearchFilterSheet(
                     value = yearFrom,
                     onValueChange = { yearFrom = it.take(4) },
                     modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.large,
                     label = { Text(stringResource(R.string.search_filter_year_from)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -105,6 +110,7 @@ fun SearchFilterSheet(
                     value = yearTo,
                     onValueChange = { yearTo = it.take(4) },
                     modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.large,
                     label = { Text(stringResource(R.string.search_filter_year_to)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
