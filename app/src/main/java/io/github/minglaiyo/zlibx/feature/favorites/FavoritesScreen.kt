@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -42,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.common.userFacingText
+import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.GridLoadingState
@@ -60,8 +60,7 @@ import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FavoritesScreen(
-    onOpenHistory: () -> Unit,
-    onOpenBooklists: () -> Unit,
+    onBack: () -> Unit,
     onBookClick: (bookId: String, hash: String) -> Unit,
     viewModel: FavoritesViewModel = hiltViewModel(),
 ) {
@@ -74,30 +73,17 @@ fun FavoritesScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Text(
-                        stringResource(R.string.favorites_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                },
+            // 从账号页进入的二级页：普通顶栏 + 返回，右上角只留布局切换。
+            AppTopBar(
+                title = stringResource(R.string.favorites_title),
+                onBack = onBack,
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
-                ),
                 actions = {
                     IconButton(onClick = { gridMode = !gridMode }) {
                         Icon(
                             if (gridMode) Icons.Filled.ViewList else Icons.Filled.GridView,
                             contentDescription = stringResource(R.string.favorites_toggle_layout),
                         )
-                    }
-                    IconButton(onClick = onOpenBooklists) {
-                        Icon(Icons.Filled.Bookmarks, contentDescription = stringResource(R.string.my_booklists_title))
-                    }
-                    IconButton(onClick = onOpenHistory) {
-                        Icon(Icons.Filled.History, contentDescription = stringResource(R.string.history_title))
                     }
                 },
             )

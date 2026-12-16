@@ -91,23 +91,16 @@ fun SettingsScreen(
 ) {
     val settings by viewModel.uiState.collectAsStateWithLifecycle()
     val blockedKeywords by viewModel.blockedKeywords.collectAsStateWithLifecycle()
-    val session by viewModel.session.collectAsStateWithLifecycle()
-    val authUi by viewModel.authUi.collectAsStateWithLifecycle()
     val mirrorUi by viewModel.mirrorUi.collectAsStateWithLifecycle()
     SettingsContent(
         settings = settings,
         blockedKeywords = blockedKeywords,
-        session = session,
-        authUi = authUi,
         mirrorUi = mirrorUi,
         onThemeModeChange = viewModel::setThemeMode,
         onDynamicColorChange = viewModel::setDynamicColor,
         onWifiOnlyChange = viewModel::setWifiOnlyDownloads,
         onAddBlockedKeyword = viewModel::addBlockedKeyword,
         onRemoveBlockedKeyword = viewModel::removeBlockedKeyword,
-        onLogin = viewModel::login,
-        onLogout = viewModel::logout,
-        onImportCookie = viewModel::importCookie,
         onPinMirror = viewModel::pinMirror,
         onUnpinMirror = viewModel::unpinMirror,
         onOpenDiagnostics = onOpenDiagnostics,
@@ -126,17 +119,12 @@ fun SettingsScreen(
 fun SettingsContent(
     settings: AppSettings,
     blockedKeywords: List<String>,
-    session: io.github.minglaiyo.zlibx.core.auth.SessionSnapshot?,
-    authUi: io.github.minglaiyo.zlibx.feature.settings.AuthUiState,
     mirrorUi: io.github.minglaiyo.zlibx.feature.settings.MirrorUiState,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onAddBlockedKeyword: (String) -> Unit,
     onRemoveBlockedKeyword: (String) -> Unit,
-    onLogin: (String, String) -> Unit,
-    onLogout: () -> Unit,
-    onImportCookie: (String) -> Unit = {},
     onPinMirror: (String) -> Unit = {},
     onUnpinMirror: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
@@ -234,17 +222,6 @@ fun SettingsContent(
                 )
             }
 
-            // 账号
-            SettingsSection(stringResource(R.string.settings_account)) {
-                AccountRows(
-                    session = session,
-                    authUi = authUi,
-                    onLogin = onLogin,
-                    onLogout = onLogout,
-                    onImportCookie = onImportCookie,
-                )
-            }
-
             // 网络
             SettingsSection(stringResource(R.string.settings_network)) {
                 NavigationRow(
@@ -270,123 +247,6 @@ fun SettingsContent(
             }
 
             Spacer(Modifier.height(AppSpacing.Huge))
-        }
-    }
-}
-
-@Composable
-private fun AccountRows(
-    session: io.github.minglaiyo.zlibx.core.auth.SessionSnapshot?,
-    authUi: io.github.minglaiyo.zlibx.feature.settings.AuthUiState,
-    onLogin: (String, String) -> Unit,
-    onLogout: () -> Unit,
-    onImportCookie: (String) -> Unit,
-) {
-    if (session != null) {
-        InfoRow(title = session.name.ifEmpty { session.email }, summary = session.email.takeIf { it != session.name })
-        session.downloadsLeft?.let {
-            InfoRow(title = stringResource(R.string.settings_account_downloads_left, it))
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onLogout)
-                .padding(horizontal = AppSpacing.CardPadding, vertical = AppSpacing.RowVertical),
-        ) {
-            Text(
-                stringResource(R.string.settings_account_logout),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-    } else {
-        var email by rememberSaveable { mutableStateOf("") }
-        var password by rememberSaveable { mutableStateOf("") }
-        var cookieText by rememberSaveable { mutableStateOf("") }
-        Column(Modifier.padding(horizontal = AppSpacing.CardPadding, vertical = AppSpacing.Sm)) {
-            Text(
-                text = stringResource(R.string.settings_account_login_summary),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(AppSpacing.Md))
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.settings_account_email)) },
-                singleLine = true,
-                enabled = !authUi.loggingIn,
-                shape = MaterialTheme.shapes.medium,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            )
-            Spacer(Modifier.height(AppSpacing.CardSpacing))
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.settings_account_password)) },
-                singleLine = true,
-                enabled = !authUi.loggingIn,
-                shape = MaterialTheme.shapes.medium,
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = { if (email.isNotBlank() && password.isNotBlank()) onLogin(email, password) },
-                ),
-            )
-            authUi.error?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = AppSpacing.Sm),
-                )
-            }
-            Spacer(Modifier.height(AppSpacing.Md))
-            Button(
-                onClick = { onLogin(email, password) },
-                enabled = !authUi.loggingIn && email.isNotBlank() && password.isNotBlank(),
-                shape = RoundedCornerShape(AppRadius.Button),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    stringResource(
-                        if (authUi.loggingIn) R.string.settings_account_logging_in
-                        else R.string.settings_account_login,
-                    ),
-                )
-            }
-            Spacer(Modifier.height(AppSpacing.Lg))
-            Text(
-                text = stringResource(R.string.settings_account_cookie_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(AppSpacing.Sm))
-            OutlinedTextField(
-                value = cookieText,
-                onValueChange = { cookieText = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.settings_account_cookie_hint)) },
-                minLines = 2,
-                enabled = !authUi.loggingIn,
-                shape = MaterialTheme.shapes.medium,
-            )
-            Spacer(Modifier.height(AppSpacing.CardSpacing))
-            OutlinedButton(
-                onClick = { onImportCookie(cookieText); cookieText = "" },
-                enabled = !authUi.loggingIn && cookieText.isNotBlank(),
-                shape = RoundedCornerShape(AppRadius.Button),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    stringResource(
-                        if (authUi.loggingIn) R.string.settings_account_cookie_importing
-                        else R.string.settings_account_cookie_import,
-                    ),
-                )
-            }
         }
     }
 }

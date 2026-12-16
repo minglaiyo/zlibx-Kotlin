@@ -78,6 +78,7 @@ import io.github.minglaiyo.zlibx.feature.detail.DetailScreen
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
 import io.github.minglaiyo.zlibx.feature.diagnostics.DiagnosticsScreen
 import io.github.minglaiyo.zlibx.feature.errorreport.ErrorReportsScreen
+import io.github.minglaiyo.zlibx.feature.account.AccountScreen
 import io.github.minglaiyo.zlibx.feature.favorites.FavoritesScreen
 import io.github.minglaiyo.zlibx.feature.feed.FeedScreen
 import io.github.minglaiyo.zlibx.feature.feed.ui.FeedType
@@ -420,14 +421,23 @@ private fun AppNavHost(
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
         ) { LibraryScreen(onOpenSearch = { navController.navigateToTopLevel(TopLevelDestination.SEARCH) }) }
+        // 账号页（原「收藏」tab）：资料卡 + 我的图书馆/书单/历史/下载入口。
         composable(
-            route = TopLevelDestination.FAVORITES.route,
+            route = TopLevelDestination.ACCOUNT.route,
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
         ) {
-            FavoritesScreen(
-                onOpenHistory = { navController.navigate(HISTORY_ROUTE) },
+            AccountScreen(
+                onOpenFavorites = { navController.navigate(FAVORITE_BOOKS_ROUTE) },
                 onOpenBooklists = { navController.navigate(MY_BOOKLISTS_ROUTE) },
+                onOpenHistory = { navController.navigate(HISTORY_ROUTE) },
+                onOpenDownloads = { navController.navigateToTopLevel(TopLevelDestination.LIBRARY) },
+            )
+        }
+        // 我的图书馆（收藏书架）：账号页进入的二级页。
+        composable(FAVORITE_BOOKS_ROUTE) {
+            FavoritesScreen(
+                onBack = { navController.popBackStack() },
                 onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
             )
         }
@@ -583,6 +593,8 @@ private fun AppNavHost(
 const val DIAGNOSTICS_ROUTE: String = "diagnostics"
 /** 错误报告页路由（设置页入口）。 */
 const val ERROR_REPORTS_ROUTE: String = "error_reports"
+/** 我的图书馆（收藏书架）页路由（账号页入口）。 */
+const val FAVORITE_BOOKS_ROUTE: String = "favorite_books"
 /** 书籍详情页路由前缀：book/{id}/{hash}。 */
 const val DETAIL_ROUTE: String = "book"
 /** 浏览历史页路由。 */

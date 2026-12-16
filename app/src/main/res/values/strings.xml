@@ -76,12 +76,25 @@
     <string name="detail_favorite_need_login">登录后才能收藏</string>
     <string name="detail_favorite_failed">收藏操作失败，请重试</string>
 
-    <string name="nav_favorites">收藏</string>
+    <string name="nav_account">账号</string>
     <string name="favorites_title">我的图书馆</string>
     <string name="favorites_empty">收藏夹还是空的</string>
     <string name="favorites_not_logged_in">登录后即可看到你的收藏书架</string>
     <string name="favorites_error">收藏列表加载失败</string>
     <string name="favorites_toggle_layout">切换网格或列表布局</string>
+    <string name="account_login_to_continue">登录 Z-Library 后使用收藏、书单与下载</string>
+    <string name="account_login_title">登录账号</string>
+    <string name="account_my_library">我的图书馆</string>
+    <string name="account_my_library_summary">收藏的书籍都在这里</string>
+    <string name="account_booklists">我的书单</string>
+    <string name="account_booklists_summary">自己创建或收藏的书单</string>
+    <string name="account_history">浏览历史</string>
+    <string name="account_history_summary">最近浏览过的书籍</string>
+    <string name="account_downloads">下载书架</string>
+    <string name="account_downloads_summary">已下载的书籍与下载任务</string>
+    <string name="account_downloads_left">今日剩余下载：%1$d</string>
+    <string name="account_logout_confirm_title">退出登录？</string>
+    <string name="account_logout_confirm_message">退出后将无法使用收藏、书单与下载功能。</string>
 
     <string name="history_title">浏览历史</string>
     <string name="history_empty">还没有浏览记录</string>
