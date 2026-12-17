@@ -1,6 +1,8 @@
 package io.github.minglaiyo.zlibx.core.designsystem
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
@@ -45,4 +47,26 @@ fun Modifier.pressScale(
         scaleX = scale
         scaleY = scale
     }
+}
+
+/**
+ * Expressive 量级的 spring 规格常量。Material 3 MotionScheme 的 spatial
+ * token 需 @Composable 上下文读取（MaterialTheme.motionScheme），而导航
+ * 转场 lambda / BoundsTransform 不是 composable，故在此固化等量级常量：
+ * expressive defaultSpatial 约 stiffness 700、damping<1（带过冲）；
+ * 页面侧推不允许过冲（会露出下层边缘），damping 取 1f、stiffness 略降
+ * 到 500 量级，体感时长与原 250ms tween 接近但尾段更柔。
+ */
+object ExpressiveSpring {
+    /** 前进侧推 / 旧页缩放淡出：临界阻尼，无过冲。 */
+    fun <T> pagePush(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 1f, stiffness = 500f)
+
+    /** 返回退出：临界阻尼、略硬，收尾干脆。 */
+    fun <T> pagePop(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 1f, stiffness = 550f)
+
+    /** 封面共享元素 bounds：轻微欠阻尼，落位有一点弹性。 */
+    fun <T> sharedCover(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.85f, stiffness = 380f)
 }

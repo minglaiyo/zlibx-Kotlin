@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English strings for the appearance options added with seed-color theming.
+     Keys not listed here fall back to the default (Chinese) values. -->
+<resources>
+    <string name="settings_seed_preset">Seed color</string>
+    <string name="settings_seed_preset_summary">Generates the whole palette from the seed color when dynamic color is off</string>
+    <string name="settings_seed_gray_pink">Gray pink</string>
+    <string name="settings_seed_teal">Teal</string>
+    <string name="settings_seed_indigo">Indigo</string>
+    <string name="settings_seed_amber">Amber</string>
+    <string name="settings_seed_forest">Forest</string>
+    <string name="settings_seed_plum">Plum</string>
+    <string name="settings_seed_slate">Slate blue</string>
+    <string name="settings_seed_terracotta">Terracotta</string>
+    <string name="settings_palette_style">Palette style</string>
+    <string name="settings_palette_style_tonal_spot">Tonal spot</string>
+    <string name="settings_palette_style_neutral">Neutral</string>
+    <string name="settings_palette_style_vibrant">Vibrant</string>
+    <string name="settings_palette_style_expressive">Expressive</string>
+    <string name="settings_palette_style_rainbow">Rainbow</string>
+    <string name="settings_palette_style_fruit_salad">Fruit salad</string>
+    <string name="settings_palette_style_monochrome">Monochrome</string>
+    <string name="settings_palette_style_fidelity">Fidelity</string>
+    <string name="settings_palette_style_content">Content</string>
+    <string name="settings_contrast">Contrast</string>
+    <string name="settings_contrast_default">Default</string>
+    <string name="settings_contrast_medium">Medium</string>
+    <string name="settings_contrast_high">High</string>
+    <string name="settings_ui_density">UI density</string>
+    <string name="settings_ui_density_summary">Scales spacing and component size, not text size</string>
+    <string name="settings_ui_density_compact">Compact</string>
+    <string name="settings_ui_density_standard">Standard</string>
+    <string name="settings_ui_density_comfortable">Comfortable</string>
+</resources>

@@ -8,8 +8,12 @@ import io.github.minglaiyo.zlibx.core.auth.SessionSnapshot
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.datastore.AppSettings
+import io.github.minglaiyo.zlibx.core.datastore.ContrastLevel
+import io.github.minglaiyo.zlibx.core.datastore.PaletteStyleOption
+import io.github.minglaiyo.zlibx.core.datastore.SeedPreset
 import io.github.minglaiyo.zlibx.core.datastore.SettingsRepository
 import io.github.minglaiyo.zlibx.core.datastore.ThemeMode
+import io.github.minglaiyo.zlibx.core.datastore.UiDensity
 import io.github.minglaiyo.zlibx.core.network.BaseUrlRepository
 import io.github.minglaiyo.zlibx.feature.auth.AuthRepository
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPreferences
@@ -152,6 +156,22 @@ class SettingsViewModel @Inject constructor(
 
     fun setWifiOnlyDownloads(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setWifiOnlyDownloads(enabled) }
+    }
+
+    fun setPaletteStyle(style: PaletteStyleOption) {
+        viewModelScope.launch { settingsRepository.setPaletteStyle(style) }
+    }
+
+    fun setContrastLevel(level: ContrastLevel) {
+        viewModelScope.launch { settingsRepository.setContrastLevel(level) }
+    }
+
+    fun setSeedPreset(preset: SeedPreset) {
+        viewModelScope.launch { settingsRepository.setSeedPreset(preset) }
+    }
+
+    fun setUiDensity(density: UiDensity) {
+        viewModelScope.launch { settingsRepository.setUiDensity(density) }
     }
 
     fun addBlockedKeyword(keyword: String) {

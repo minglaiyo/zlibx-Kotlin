@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -71,6 +73,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,7 +85,11 @@ import kotlinx.coroutines.launch
 import io.github.minglaiyo.zlibx.BuildConfig
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.datastore.AppSettings
+import io.github.minglaiyo.zlibx.core.datastore.ContrastLevel
+import io.github.minglaiyo.zlibx.core.datastore.PaletteStyleOption
+import io.github.minglaiyo.zlibx.core.datastore.SeedPreset
 import io.github.minglaiyo.zlibx.core.datastore.ThemeMode
+import io.github.minglaiyo.zlibx.core.datastore.UiDensity
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppRadius
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
@@ -103,6 +111,10 @@ fun SettingsScreen(
         mirrorUi = mirrorUi,
         onThemeModeChange = viewModel::setThemeMode,
         onDynamicColorChange = viewModel::setDynamicColor,
+        onSeedPresetChange = viewModel::setSeedPreset,
+        onPaletteStyleChange = viewModel::setPaletteStyle,
+        onContrastLevelChange = viewModel::setContrastLevel,
+        onUiDensityChange = viewModel::setUiDensity,
         onWifiOnlyChange = viewModel::setWifiOnlyDownloads,
         onAddBlockedKeyword = viewModel::addBlockedKeyword,
         onRemoveBlockedKeyword = viewModel::removeBlockedKeyword,
@@ -130,6 +142,10 @@ fun SettingsContent(
     onWifiOnlyChange: (Boolean) -> Unit,
     onAddBlockedKeyword: (String) -> Unit,
     onRemoveBlockedKeyword: (String) -> Unit,
+    onSeedPresetChange: (SeedPreset) -> Unit = {},
+    onPaletteStyleChange: (PaletteStyleOption) -> Unit = {},
+    onContrastLevelChange: (ContrastLevel) -> Unit = {},
+    onUiDensityChange: (UiDensity) -> Unit = {},
     onPinMirror: (String) -> Unit = {},
     onUnpinMirror: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
@@ -204,6 +220,36 @@ fun SettingsContent(
                         summary = stringResource(R.string.settings_dynamic_color_summary),
                         checked = settings.dynamicColor,
                         onCheckedChange = onDynamicColorChange,
+                    )
+                    AppearanceDivider()
+                    SeedPresetRow(
+                        selected = settings.seedPreset,
+                        onSelect = onSeedPresetChange,
+                    )
+                    AppearanceDivider()
+                    ChoiceChipsRow(
+                        title = stringResource(R.string.settings_palette_style),
+                        options = PaletteStyleOption.entries,
+                        selected = settings.paletteStyle,
+                        label = { paletteStyleLabel(it) },
+                        onSelect = onPaletteStyleChange,
+                    )
+                    AppearanceDivider()
+                    ChoiceChipsRow(
+                        title = stringResource(R.string.settings_contrast),
+                        options = ContrastLevel.entries,
+                        selected = settings.contrastLevel,
+                        label = { contrastLevelLabel(it) },
+                        onSelect = onContrastLevelChange,
+                    )
+                    AppearanceDivider()
+                    ChoiceChipsRow(
+                        title = stringResource(R.string.settings_ui_density),
+                        summary = stringResource(R.string.settings_ui_density_summary),
+                        options = UiDensity.entries,
+                        selected = settings.uiDensity,
+                        label = { uiDensityLabel(it) },
+                        onSelect = onUiDensityChange,
                     )
                 }
             }
@@ -566,6 +612,179 @@ private fun SwitchRow(
             )
         }
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun AppearanceDivider() {
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+        modifier = Modifier.padding(horizontal = AppSpacing.CardPadding, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun seedPresetLabel(preset: SeedPreset): String = stringResource(
+    when (preset) {
+        SeedPreset.GRAY_PINK -> R.string.settings_seed_gray_pink
+        SeedPreset.TEAL -> R.string.settings_seed_teal
+        SeedPreset.INDIGO -> R.string.settings_seed_indigo
+        SeedPreset.AMBER -> R.string.settings_seed_amber
+        SeedPreset.FOREST -> R.string.settings_seed_forest
+        SeedPreset.PLUM -> R.string.settings_seed_plum
+        SeedPreset.SLATE -> R.string.settings_seed_slate
+        SeedPreset.TERRACOTTA -> R.string.settings_seed_terracotta
+    },
+)
+
+@Composable
+private fun paletteStyleLabel(style: PaletteStyleOption): String = stringResource(
+    when (style) {
+        PaletteStyleOption.TONAL_SPOT -> R.string.settings_palette_style_tonal_spot
+        PaletteStyleOption.NEUTRAL -> R.string.settings_palette_style_neutral
+        PaletteStyleOption.VIBRANT -> R.string.settings_palette_style_vibrant
+        PaletteStyleOption.EXPRESSIVE -> R.string.settings_palette_style_expressive
+        PaletteStyleOption.RAINBOW -> R.string.settings_palette_style_rainbow
+        PaletteStyleOption.FRUIT_SALAD -> R.string.settings_palette_style_fruit_salad
+        PaletteStyleOption.MONOCHROME -> R.string.settings_palette_style_monochrome
+        PaletteStyleOption.FIDELITY -> R.string.settings_palette_style_fidelity
+        PaletteStyleOption.CONTENT -> R.string.settings_palette_style_content
+    },
+)
+
+@Composable
+private fun contrastLevelLabel(level: ContrastLevel): String = stringResource(
+    when (level) {
+        ContrastLevel.DEFAULT -> R.string.settings_contrast_default
+        ContrastLevel.MEDIUM -> R.string.settings_contrast_medium
+        ContrastLevel.HIGH -> R.string.settings_contrast_high
+    },
+)
+
+@Composable
+private fun uiDensityLabel(density: UiDensity): String = stringResource(
+    when (density) {
+        UiDensity.COMPACT -> R.string.settings_ui_density_compact
+        UiDensity.STANDARD -> R.string.settings_ui_density_standard
+        UiDensity.COMFORTABLE -> R.string.settings_ui_density_comfortable
+    },
+)
+
+/** 预置种子色色点行：点选即换种子，选中态描边 + 对勾。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SeedPresetRow(selected: SeedPreset, onSelect: (SeedPreset) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppSpacing.CardPadding, vertical = AppSpacing.RowVertical),
+    ) {
+        Text(
+            text = stringResource(R.string.settings_seed_preset),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            text = stringResource(R.string.settings_seed_preset_summary),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(AppSpacing.Md))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+        ) {
+            SeedPreset.entries.forEach { preset ->
+                val label = seedPresetLabel(preset)
+                val isSelected = preset == selected
+                Column(
+                    modifier = Modifier.width(56.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Color(preset.argb))
+                            .then(
+                                if (isSelected) {
+                                    Modifier.border(
+                                        width = 3.dp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        shape = CircleShape,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .selectable(
+                                selected = isSelected,
+                                onClick = { onSelect(preset) },
+                                role = Role.RadioButton,
+                            )
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(AppSpacing.Xs))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 通用单选 Chip 行（配色风格 / 对比度 / 界面密度共用）。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> ChoiceChipsRow(
+    title: String,
+    summary: String? = null,
+    options: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppSpacing.CardPadding, vertical = AppSpacing.RowVertical),
+    ) {
+        Text(text = title, style = MaterialTheme.typography.bodyLarge)
+        if (!summary.isNullOrBlank()) {
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(AppSpacing.Md))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+        ) {
+            options.forEach { option ->
+                InputChip(
+                    selected = option == selected,
+                    onClick = { onSelect(option) },
+                    label = { Text(label(option)) },
+                    shape = RoundedCornerShape(percent = AppRadius.PillPercent),
+                )
+            }
+        }
     }
 }
 

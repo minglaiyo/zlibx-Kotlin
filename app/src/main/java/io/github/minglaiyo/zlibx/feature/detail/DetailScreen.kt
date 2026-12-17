@@ -85,8 +85,11 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ExpandableSection
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
 import io.github.minglaiyo.zlibx.core.designsystem.pressScale
+import io.github.minglaiyo.zlibx.core.designsystem.rememberCoverSeedColor
+import io.github.minglaiyo.zlibx.core.designsystem.rememberSeedColorScheme
 import io.github.minglaiyo.zlibx.core.ui.BookCover
 import io.github.minglaiyo.zlibx.core.ui.CoverUrl
+import io.github.minglaiyo.zlibx.core.ui.coverSharedKey
 import io.github.minglaiyo.zlibx.feature.booklist.AddToBooklistDialog
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailStatus
@@ -158,6 +161,11 @@ fun DetailScreen(
         ActivityResultContracts.RequestPermission(),
     ) { }
 
+    // 封面取色：种子色生成局部 ColorScheme 包内容区（顶栏/对话框保持
+    // 原主题）；取色失败或灰度封面时 seed 为 null，即原主题。
+    val coverSeed by rememberCoverSeedColor((status as? DetailStatus.Success)?.book?.cover)
+    val seedColorScheme = rememberSeedColorScheme(coverSeed)
+
     var showFolderDialog by remember { mutableStateOf(false) }
     var showAddBooklist by remember { mutableStateOf(false) }
     var hdCover by remember { mutableStateOf<String?>(null) }
@@ -192,30 +200,32 @@ fun DetailScreen(
             when (val s = status) {
                 is DetailStatus.Loading -> LoadingState(rows = 3)
 
-                is DetailStatus.Success -> DetailBody(
-                    book = s.book,
-                    downloadState = downloadState,
-                    isFavorited = isFavorited,
-                    onFavorite = viewModel::toggleFavorite,
-                    onDownload = {
-                        if (Build.VERSION.SDK_INT >= 33) {
-                            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                        viewModel.startDownload()
-                    },
-                    onDownloadToFolder = { showFolderDialog = true },
-                    onRemove = viewModel::removeDownload,
-                    onOpenFile = { uri -> openContent(context, uri) },
-                    onOpenSimilar = onOpenSimilar,
-                    onOpenComments = onOpenComments,
-                    onOpenAuthor = onOpenAuthor,
-                    onOpenRelatedBooklists = onOpenRelatedBooklists,
-                    onSearchQuery = onSearchQuery,
-                    onSearchCategory = onSearchCategory,
-                    onReadOnline = onReadOnline,
-                    onLongPressCover = { hdCover = it },
-                    onAddBooklist = { showAddBooklist = true },
-                )
+                is DetailStatus.Success -> MaterialTheme(colorScheme = seedColorScheme) {
+                    DetailBody(
+                        book = s.book,
+                        downloadState = downloadState,
+                        isFavorited = isFavorited,
+                        onFavorite = viewModel::toggleFavorite,
+                        onDownload = {
+                            if (Build.VERSION.SDK_INT >= 33) {
+                                notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            viewModel.startDownload()
+                        },
+                        onDownloadToFolder = { showFolderDialog = true },
+                        onRemove = viewModel::removeDownload,
+                        onOpenFile = { uri -> openContent(context, uri) },
+                        onOpenSimilar = onOpenSimilar,
+                        onOpenComments = onOpenComments,
+                        onOpenAuthor = onOpenAuthor,
+                        onOpenRelatedBooklists = onOpenRelatedBooklists,
+                        onSearchQuery = onSearchQuery,
+                        onSearchCategory = onSearchCategory,
+                        onReadOnline = onReadOnline,
+                        onLongPressCover = { hdCover = it },
+                        onAddBooklist = { showAddBooklist = true },
+                    )
+                }
 
                 is DetailStatus.Failure -> ErrorBody(error = s.error, onRetry = viewModel::load)
             }
@@ -317,6 +327,7 @@ private fun DetailBody(
                             book.cover?.let(onLongPressCover)
                         },
                     contentScale = ContentScale.Crop,
+                    sharedKey = coverSharedKey(book.id),
                 )
                 val rating = book.ratingBadge()
                 if (rating != null) {

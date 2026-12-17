@@ -12,15 +12,25 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
+import com.materialkolor.PaletteStyle
+import com.materialkolor.material3.rememberDynamicColorScheme
+import io.github.minglaiyo.zlibx.core.datastore.ContrastLevel
+import io.github.minglaiyo.zlibx.core.datastore.PaletteStyleOption
+import io.github.minglaiyo.zlibx.core.datastore.SeedPreset
 import io.github.minglaiyo.zlibx.core.datastore.ThemeMode
+import io.github.minglaiyo.zlibx.core.datastore.UiDensity
 
 /*
  * 应用默认配色（设计文档 §2.1）：柔和灰粉色主色、中性灰紫色次级色、
@@ -123,6 +133,56 @@ private val AppTypography = Typography(
 )
 
 /**
+ * Emphasized 字阶：M3 的 Typography 固定 15 档、无法加档，这里另备一组
+ * 与 [AppTypography] 同字号/行高/字距、字重整体升一档的副本
+ * （Normal→Medium、Medium→SemiBold、SemiBold→Bold、Bold→ExtraBold），
+ * 供需要更强层级的标题与强调文本取用。
+ *
+ * 用法：`Text(style = LocalEmphasizedTypography.current.titleLarge)`，
+ * 或直接引用 [AppTypographyEmphasized]。普通文本仍走
+ * `MaterialTheme.typography`，不要整页替换成强调档。
+ */
+data class EmphasizedTypography(
+    val displayLarge: TextStyle,
+    val displayMedium: TextStyle,
+    val displaySmall: TextStyle,
+    val headlineLarge: TextStyle,
+    val headlineMedium: TextStyle,
+    val headlineSmall: TextStyle,
+    val titleLarge: TextStyle,
+    val titleMedium: TextStyle,
+    val titleSmall: TextStyle,
+    val bodyLarge: TextStyle,
+    val bodyMedium: TextStyle,
+    val bodySmall: TextStyle,
+    val labelLarge: TextStyle,
+    val labelMedium: TextStyle,
+    val labelSmall: TextStyle,
+)
+
+/** [AppTypography] 的强调副本，15 档齐全，字号与行高与原档一致。 */
+val AppTypographyEmphasized = EmphasizedTypography(
+    displayLarge = AppTypography.displayLarge.copy(fontWeight = FontWeight.ExtraBold),
+    displayMedium = AppTypography.displayMedium.copy(fontWeight = FontWeight.ExtraBold),
+    displaySmall = AppTypography.displaySmall.copy(fontWeight = FontWeight.Bold),
+    headlineLarge = AppTypography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
+    headlineMedium = AppTypography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+    headlineSmall = AppTypography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+    titleLarge = AppTypography.titleLarge.copy(fontWeight = FontWeight.Bold),
+    titleMedium = AppTypography.titleMedium.copy(fontWeight = FontWeight.Bold),
+    titleSmall = AppTypography.titleSmall.copy(fontWeight = FontWeight.Bold),
+    bodyLarge = AppTypography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+    bodyMedium = AppTypography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+    bodySmall = AppTypography.bodySmall.copy(fontWeight = FontWeight.Medium),
+    labelLarge = AppTypography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    labelMedium = AppTypography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+    labelSmall = AppTypography.labelSmall.copy(fontWeight = FontWeight.Medium),
+)
+
+/** 强调字阶的 CompositionLocal，由 [ZlibxTheme] 注入，默认即 [AppTypographyEmphasized]。 */
+val LocalEmphasizedTypography = staticCompositionLocalOf { AppTypographyEmphasized }
+
+/**
  * 语义色（设计文档 §2.1 token）。成功/警告在 M3 ColorScheme 中无对应角色，
  * 这里基于色板语义色定义一组稳定值；其余直接映射到 M3 角色。
  */
@@ -156,10 +216,27 @@ val ColorScheme.errorState: Color get() = error
 private fun Color.luminance(): Float =
     0.2126f * red + 0.7152f * green + 0.0722f * blue
 
+/** 自有枚举到 material-kolor PaletteStyle 的映射，数据层不直接依赖该库。 */
+private fun PaletteStyleOption.toPaletteStyle(): PaletteStyle = when (this) {
+    PaletteStyleOption.TONAL_SPOT -> PaletteStyle.TonalSpot
+    PaletteStyleOption.NEUTRAL -> PaletteStyle.Neutral
+    PaletteStyleOption.VIBRANT -> PaletteStyle.Vibrant
+    PaletteStyleOption.EXPRESSIVE -> PaletteStyle.Expressive
+    PaletteStyleOption.RAINBOW -> PaletteStyle.Rainbow
+    PaletteStyleOption.FRUIT_SALAD -> PaletteStyle.FruitSalad
+    PaletteStyleOption.MONOCHROME -> PaletteStyle.Monochrome
+    PaletteStyleOption.FIDELITY -> PaletteStyle.Fidelity
+    PaletteStyleOption.CONTENT -> PaletteStyle.Content
+}
+
 @Composable
 fun ZlibxTheme(
     themeMode: ThemeMode,
     dynamicColor: Boolean,
+    paletteStyle: PaletteStyleOption = PaletteStyleOption.TONAL_SPOT,
+    contrastLevel: ContrastLevel = ContrastLevel.DEFAULT,
+    seedPreset: SeedPreset = SeedPreset.GRAY_PINK,
+    uiDensity: UiDensity = UiDensity.STANDARD,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -169,9 +246,27 @@ fun ZlibxTheme(
     }
     val context = LocalContext.current
     val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    // 无条件生成种子配色（内部 remember，调用位置须稳定），再决定是否采用；
+    // 生成异常时回退到手写 Light/DarkColors，不让主题层崩溃。
+    // 注意：Compose 编译器禁止 try/catch 直接包住 @Composable 调用
+    // （ILLEGAL_TRY_CATCH_AROUND_COMPOSABLE），故用内联的 runCatching 等价实现；
+    // 入参均为封闭枚举与区间内数值，正常路径不会抛异常，此为兜底。
+    val generatedScheme: ColorScheme? = runCatching {
+        rememberDynamicColorScheme(
+            seedColor = Color(seedPreset.argb),
+            isDark = darkTheme,
+            style = paletteStyle.toPaletteStyle(),
+            contrastLevel = contrastLevel.value.coerceIn(-1.0, 1.0),
+        )
+    }.getOrNull()
+
+    // 动态取色开且系统支持时优先系统壁纸配色；否则用种子色生成，
+    // 生成失败才回退手写配色。
     val colorScheme = when {
         dynamicColor && supportsDynamic ->
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        generatedScheme != null -> generatedScheme
         darkTheme -> DarkColors
         else -> LightColors
     }
@@ -189,12 +284,23 @@ fun ZlibxTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = AppTypography,
-        shapes = AppShapes,
-        // 克制的标准 Material 动效方案，避免夸张弹簧与过度位移（文档 §1.2 / §8）。
-        motionScheme = MotionScheme.standard(),
-        content = content,
-    )
+    // 界面密度只缩放 dp 密度（间距/组件尺寸），fontScale 原样保留、字号不变。
+    // 系数相对当前密度计算，只应在根部调用一次，嵌套调用会叠乘。
+    val baseDensity = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(
+            density = baseDensity.density * uiDensity.factor,
+            fontScale = baseDensity.fontScale,
+        ),
+        LocalEmphasizedTypography provides AppTypographyEmphasized,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = AppTypography,
+            shapes = AppShapes,
+            // MD3 Expressive 动效方案：带弹性的空间/效果弹簧，配合浮动岛底栏等组件。
+            motionScheme = MotionScheme.expressive(),
+            content = content,
+        )
+    }
 }

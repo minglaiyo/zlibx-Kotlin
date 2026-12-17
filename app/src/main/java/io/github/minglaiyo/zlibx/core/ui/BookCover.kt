@@ -29,6 +29,8 @@ fun BookCover(
     widthDp: Int,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    // 共享元素 key（如 coverSharedKey(bookId)）；null 不启用。
+    sharedKey: String? = null,
 ) {
     val context = LocalContext.current
     val placeholder: @Composable () -> Unit = {
@@ -44,7 +46,7 @@ fun BookCover(
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         shape = MaterialTheme.shapes.small,
-        modifier = modifier,
+        modifier = modifier.sharedCover(sharedKey),
     ) {
         val model = CoverUrl.atWidth(coverUrl, widthDp)
         if (model == null) {
