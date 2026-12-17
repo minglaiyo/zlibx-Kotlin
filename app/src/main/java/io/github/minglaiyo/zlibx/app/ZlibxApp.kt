@@ -110,6 +110,7 @@ import io.github.minglaiyo.zlibx.feature.comments.ui.CommentsViewModel
 import io.github.minglaiyo.zlibx.feature.detail.DetailScreen
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
 import io.github.minglaiyo.zlibx.feature.diagnostics.DiagnosticsScreen
+import io.github.minglaiyo.zlibx.feature.downloadhistory.DownloadHistoryScreen
 import io.github.minglaiyo.zlibx.feature.errorreport.ErrorReportsScreen
 import io.github.minglaiyo.zlibx.feature.account.AccountScreen
 import io.github.minglaiyo.zlibx.feature.favorites.FavoritesScreen
@@ -626,7 +627,7 @@ private fun AppNavHost(
                 onOpenBooklists = { navController.navigate(MY_BOOKLISTS_ROUTE) },
                 onOpenHistory = { navController.navigate(HISTORY_ROUTE) },
                 onOpenMyComments = { navController.navigate(MY_COMMENTS_ROUTE) },
-                onOpenDownloads = { navController.navigateToTopLevel(TopLevelDestination.LIBRARY) },
+                onOpenDownloads = { navController.navigate(DOWNLOAD_HISTORY_ROUTE) },
             )
         }
         // 我的图书馆（收藏书架）：账号页进入的二级页。
@@ -663,6 +664,14 @@ private fun AppNavHost(
             ViewHistoryScreen(
                 onBack = { navController.popBackStack() },
                 onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
+            )
+        }
+        // 下载记录（云端下载历史）：账号页入口，逐次下载日志。
+        // 本地下载任务仍在「书架」tab（LibraryScreen），入口不丢。
+        sharedPage(DOWNLOAD_HISTORY_ROUTE) {
+            DownloadHistoryScreen(
+                onBack = { navController.popBackStack() },
+                onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
             )
         }
         // 我的评论（账号页入口）：当前用户发过的书评，可删除。
@@ -869,6 +878,8 @@ const val FAVORITE_BOOKS_ROUTE: String = "favorite_books"
 const val DETAIL_ROUTE: String = "book"
 /** 浏览历史页路由。 */
 const val HISTORY_ROUTE: String = "history"
+/** 下载记录（云端下载历史）页路由（账号页入口）。 */
+const val DOWNLOAD_HISTORY_ROUTE: String = "download_history"
 /** 相似书籍页路由前缀：similar/{id}/{hash}/{title}。 */
 const val SIMILAR_ROUTE: String = "similar"
 /** 带初始查询词的搜索路由前缀。 */

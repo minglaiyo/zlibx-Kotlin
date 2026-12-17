@@ -318,4 +318,23 @@
     <string name="my_booklists_need_login">登录后才能使用书单</string>
     <string name="my_booklists_load_more">加载更多</string>
     <string name="booklist_remove_from_list">从书单移除</string>
+    <string name="download_history_title">下载记录</string>
+    <string name="download_history_empty">暂无历史</string>
+    <string name="download_history_empty_message">在其他设备上下载的书籍将显示在这里</string>
+    <string name="download_history_not_logged_in">登录后即可看到你的下载记录</string>
+    <string name="download_history_error">下载记录加载失败</string>
+    <string name="download_history_sort">排序</string>
+    <string name="download_history_sort_date_desc">下载日期 ↓</string>
+    <string name="download_history_sort_date_asc">下载日期 ↑</string>
+    <string name="download_history_sort_title_asc">名称 (A-Z)</string>
+    <string name="download_history_sort_title_desc">名称 (Z-A)</string>
+    <string name="download_history_sort_year">年份</string>
+    <string name="download_history_sort_size_desc">文件大小 ↓</string>
+    <string name="download_history_sort_size_asc">文件大小 ↑</string>
+    <string name="download_history_group_today">今天</string>
+    <string name="download_history_group_yesterday">昨天</string>
+    <string name="download_history_group_this_week">本周</string>
+    <string name="download_history_group_earlier">更早</string>
+    <string name="download_history_group_unknown">未知时间</string>
+    <string name="download_history_close">关闭</string>
 </resources>

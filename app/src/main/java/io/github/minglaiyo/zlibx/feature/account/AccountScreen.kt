@@ -64,7 +64,7 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.ConfirmDialog
 /**
  * 账号页（对齐 Flutter 原版 AccountScreen）：已登录时是资料卡
  * （头像 / 昵称 / 邮箱 / 今日剩余下载）+ 功能入口卡（我的图书馆 /
- * 我的书单 / 浏览历史 / 下载书架）+ 底部退出登录；未登录时直接给出
+ * 我的书单 / 浏览历史 / 下载记录）+ 底部退出登录；未登录时直接给出
  * 登录表单（密码登录 + Cookie 导入）。原设置页的账号区已移到这里。
  */
 @Composable
