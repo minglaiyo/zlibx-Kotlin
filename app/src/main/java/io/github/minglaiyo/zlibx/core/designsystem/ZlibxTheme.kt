@@ -247,28 +247,23 @@ fun ZlibxTheme(
     val context = LocalContext.current
     val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    // 无条件生成种子配色（内部 remember，调用位置须稳定），再决定是否采用；
-    // 生成异常时回退到手写 Light/DarkColors，不让主题层崩溃。
-    // 注意：Compose 编译器禁止 try/catch 直接包住 @Composable 调用
-    // （ILLEGAL_TRY_CATCH_AROUND_COMPOSABLE），故用内联的 runCatching 等价实现；
-    // 入参均为封闭枚举与区间内数值，正常路径不会抛异常，此为兜底。
-    val generatedScheme: ColorScheme? = runCatching {
-        rememberDynamicColorScheme(
-            seedColor = Color(seedPreset.argb),
-            isDark = darkTheme,
-            style = paletteStyle.toPaletteStyle(),
-            contrastLevel = contrastLevel.value.coerceIn(-1.0, 1.0),
-        )
-    }.getOrNull()
+    // 无条件生成种子配色（内部 remember，调用位置须稳定），再决定是否采用。
+    // 入参均为封闭枚举与区间内数值，正常路径不会抛异常；
+    // Compose 编译器禁止 try/catch 与 runCatching 包住 @Composable 调用
+    // （ILLEGAL_TRY_CATCH_AROUND_COMPOSABLE / ILLEGAL_RUN_CATCHING_AROUND_COMPOSABLE），
+    // 故不做异常兜底。手写 Light/DarkColors 仅在动态/种子路径都不适用时回退。
+    val generatedScheme: ColorScheme = rememberDynamicColorScheme(
+        seedColor = Color(seedPreset.argb),
+        isDark = darkTheme,
+        style = paletteStyle.toPaletteStyle(),
+        contrastLevel = contrastLevel.value.coerceIn(-1.0, 1.0),
+    )
 
-    // 动态取色开且系统支持时优先系统壁纸配色；否则用种子色生成，
-    // 生成失败才回退手写配色。
+    // 动态取色开且系统支持时优先系统壁纸配色；否则用种子色生成。
     val colorScheme = when {
         dynamicColor && supportsDynamic ->
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        generatedScheme != null -> generatedScheme
-        darkTheme -> DarkColors
-        else -> LightColors
+        else -> generatedScheme
     }
 
     // 状态栏/导航栏图标明暗跟随 App 内切换的主题，而不是系统主题。
