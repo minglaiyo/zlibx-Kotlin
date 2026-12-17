@@ -41,7 +41,13 @@ fun rememberCoverSeedColor(coverUrl: String?): State<Color?> {
                 .size(96)
                 .allowHardware(false)
                 .build()
-            val drawable = Coil.imageLoader(context).execute(request).drawable
+            // produceState 在 Main 上运行；Coil execute 取消时会在调用线程
+            // 关闭网络流，Android 17 StrictMode 直接抛
+            // NetworkOnMainThreadException 崩溃（2026-12-18 真机报告）。
+            // 整个取图切到 IO，取消/关闭也发生在 IO 线程。
+            val drawable = withContext(Dispatchers.IO) {
+                Coil.imageLoader(context).execute(request).drawable
+            }
             val bitmap = (drawable as? BitmapDrawable)?.bitmap ?: return@runCatching null
             withContext(Dispatchers.Default) { dominantColor(bitmap) }
         }.getOrNull()

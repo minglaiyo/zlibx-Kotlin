@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -844,7 +845,16 @@ private fun NavGraphBuilder.sharedPage(
             LocalAnimatedContentScope provides this,
             LocalSharedKeyRegistry provides registry,
         ) {
-            content(entry)
+            // 页面容器圆角裁剪：预测性返回/转场缩放时窗口边缘是圆角，
+            // 静止时圆角外露出 Scaffold 背景色，与页面背景一致不违和。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                content(entry)
+            }
         }
     }
 }
