@@ -25,10 +25,6 @@ class MainActivity : ComponentActivity() {
             ZlibxTheme(
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor,
-                paletteStyle = settings.paletteStyle,
-                contrastLevel = settings.contrastLevel,
-                seedPreset = settings.seedPreset,
-                uiDensity = settings.uiDensity,
             ) {
                 ZlibxApp()
             }

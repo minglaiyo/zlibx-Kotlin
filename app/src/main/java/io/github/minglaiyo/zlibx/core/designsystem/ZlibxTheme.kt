@@ -17,55 +17,48 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
-import com.materialkolor.PaletteStyle
-import com.materialkolor.material3.rememberDynamicColorScheme
-import io.github.minglaiyo.zlibx.core.datastore.ContrastLevel
-import io.github.minglaiyo.zlibx.core.datastore.PaletteStyleOption
-import io.github.minglaiyo.zlibx.core.datastore.SeedPreset
 import io.github.minglaiyo.zlibx.core.datastore.ThemeMode
-import io.github.minglaiyo.zlibx.core.datastore.UiDensity
 
 /*
- * 应用默认配色（设计文档 §2.1）：柔和灰粉色主色、中性灰紫色次级色、
- * 暖白背景与轻微粉色表面；低对比度边框，遵循 Material 3 错误色体系。
- * 支持 Android 12+ 动态取色，关闭时回退到这组默认配色。
+ * 应用默认配色：阅读器式低饱和暖米白（背景 #FAF3E0、容器最亮 #FFF9E6、
+ * 最高容器亚麻米白 #E3D9C6）+ 深暖灰文字（非纯黑），主色低饱和暖棕、
+ * 次级暖灰、第三色橄榄灰，整体与米白底协调。深色为暖灰底呼应。
+ * 支持 Android 12+ 动态取色，关闭时用这组默认配色。
  */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF8C5A66),
+    primary = Color(0xFF8C6A3F),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFD9E1),
-    onPrimaryContainer = Color(0xFF3B0717),
-    secondary = Color(0xFF6E5A73),
+    primaryContainer = Color(0xFFF0DFC0),
+    onPrimaryContainer = Color(0xFF3D2E14),
+    secondary = Color(0xFF6E6250),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFEDDCEC),
-    onSecondaryContainer = Color(0xFF26152B),
-    tertiary = Color(0xFF7A5A62),
+    secondaryContainer = Color(0xFFE8DFC9),
+    onSecondaryContainer = Color(0xFF2E2A20),
+    tertiary = Color(0xFF6B7050),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFD9E0),
-    onTertiaryContainer = Color(0xFF2E141B),
-    background = Color(0xFFFFF8F8),
-    onBackground = Color(0xFF22191B),
-    surface = Color(0xFFFFF8F8),
-    onSurface = Color(0xFF22191B),
-    surfaceVariant = Color(0xFFF0DDE2),
-    onSurfaceVariant = Color(0xFF534347),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFDF2F4),
-    surfaceContainer = Color(0xFFF9ECEF),
-    surfaceContainerHigh = Color(0xFFF3E4E7),
-    surfaceContainerHighest = Color(0xFFEDDEE1),
-    outline = Color(0xFF857377),
-    outlineVariant = Color(0xFFD6C2C7),
-    inverseSurface = Color(0xFF382E31),
-    inverseOnSurface = Color(0xFFFBEFF0),
-    inversePrimary = Color(0xFFFFB1C5),
+    tertiaryContainer = Color(0xFFE2E4CC),
+    onTertiaryContainer = Color(0xFF2A2E1C),
+    background = Color(0xFFFAF3E0),
+    onBackground = Color(0xFF3A352C),
+    surface = Color(0xFFFAF3E0),
+    onSurface = Color(0xFF3A352C),
+    surfaceVariant = Color(0xFFEDE3CC),
+    onSurfaceVariant = Color(0xFF5C5546),
+    surfaceContainerLowest = Color(0xFFFFF9E6),
+    surfaceContainerLow = Color(0xFFF7EFDB),
+    surfaceContainer = Color(0xFFF2E8D0),
+    surfaceContainerHigh = Color(0xFFEDE0C4),
+    surfaceContainerHighest = Color(0xFFE3D9C6),
+    outline = Color(0xFF9A8F76),
+    outlineVariant = Color(0xFFD8CCAF),
+    inverseSurface = Color(0xFF3A352C),
+    inverseOnSurface = Color(0xFFFAF3E0),
+    inversePrimary = Color(0xFFD9BC8A),
     error = Color(0xFFBA1A1A),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFDAD6),
@@ -74,34 +67,34 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFFFB1C5),
-    onPrimary = Color(0xFF541D2D),
-    primaryContainer = Color(0xFF6E3344),
-    onPrimaryContainer = Color(0xFFFFD9E1),
-    secondary = Color(0xFFD5BFCB),
-    onSecondary = Color(0xFF3A2D36),
-    secondaryContainer = Color(0xFF52414C),
-    onSecondaryContainer = Color(0xFFF2DCE7),
-    tertiary = Color(0xFFE3BDC6),
-    onTertiary = Color(0xFF45262E),
-    tertiaryContainer = Color(0xFF5E3C44),
-    onTertiaryContainer = Color(0xFFFFD9E0),
-    background = Color(0xFF1A1113),
-    onBackground = Color(0xFFEFDFE1),
-    surface = Color(0xFF1A1113),
-    onSurface = Color(0xFFEFDFE1),
-    surfaceVariant = Color(0xFF524347),
-    onSurfaceVariant = Color(0xFFD6C2C6),
-    surfaceContainerLowest = Color(0xFF140C0E),
-    surfaceContainerLow = Color(0xFF221A1C),
-    surfaceContainer = Color(0xFF271F21),
-    surfaceContainerHigh = Color(0xFF322A2C),
-    surfaceContainerHighest = Color(0xFF3D3436),
-    outline = Color(0xFF9F8C90),
-    outlineVariant = Color(0xFF524347),
-    inverseSurface = Color(0xFFEFDFE1),
-    inverseOnSurface = Color(0xFF382E31),
-    inversePrimary = Color(0xFF8C5A66),
+    primary = Color(0xFFD9BC8A),
+    onPrimary = Color(0xFF3D2E14),
+    primaryContainer = Color(0xFF5C4A2A),
+    onPrimaryContainer = Color(0xFFF0DFC0),
+    secondary = Color(0xFFCFC4AC),
+    onSecondary = Color(0xFF35301F),
+    secondaryContainer = Color(0xFF4A4433),
+    onSecondaryContainer = Color(0xFFE8DFC9),
+    tertiary = Color(0xFFC2C8A6),
+    onTertiary = Color(0xFF2E331F),
+    tertiaryContainer = Color(0xFF454A33),
+    onTertiaryContainer = Color(0xFFE2E4CC),
+    background = Color(0xFF1C1914),
+    onBackground = Color(0xFFE8E0D0),
+    surface = Color(0xFF1C1914),
+    onSurface = Color(0xFFE8E0D0),
+    surfaceVariant = Color(0xFF4A4433),
+    onSurfaceVariant = Color(0xFFCFC4AC),
+    surfaceContainerLowest = Color(0xFF161310),
+    surfaceContainerLow = Color(0xFF24201A),
+    surfaceContainer = Color(0xFF2A251E),
+    surfaceContainerHigh = Color(0xFF35301F),
+    surfaceContainerHighest = Color(0xFF403A2B),
+    outline = Color(0xFF9A8F76),
+    outlineVariant = Color(0xFF4A4433),
+    inverseSurface = Color(0xFFE8E0D0),
+    inverseOnSurface = Color(0xFF35301F),
+    inversePrimary = Color(0xFF8C6A3F),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
@@ -216,27 +209,10 @@ val ColorScheme.errorState: Color get() = error
 private fun Color.luminance(): Float =
     0.2126f * red + 0.7152f * green + 0.0722f * blue
 
-/** 自有枚举到 material-kolor PaletteStyle 的映射，数据层不直接依赖该库。 */
-private fun PaletteStyleOption.toPaletteStyle(): PaletteStyle = when (this) {
-    PaletteStyleOption.TONAL_SPOT -> PaletteStyle.TonalSpot
-    PaletteStyleOption.NEUTRAL -> PaletteStyle.Neutral
-    PaletteStyleOption.VIBRANT -> PaletteStyle.Vibrant
-    PaletteStyleOption.EXPRESSIVE -> PaletteStyle.Expressive
-    PaletteStyleOption.RAINBOW -> PaletteStyle.Rainbow
-    PaletteStyleOption.FRUIT_SALAD -> PaletteStyle.FruitSalad
-    PaletteStyleOption.MONOCHROME -> PaletteStyle.Monochrome
-    PaletteStyleOption.FIDELITY -> PaletteStyle.Fidelity
-    PaletteStyleOption.CONTENT -> PaletteStyle.Content
-}
-
 @Composable
 fun ZlibxTheme(
     themeMode: ThemeMode,
     dynamicColor: Boolean,
-    paletteStyle: PaletteStyleOption = PaletteStyleOption.TONAL_SPOT,
-    contrastLevel: ContrastLevel = ContrastLevel.DEFAULT,
-    seedPreset: SeedPreset = SeedPreset.GRAY_PINK,
-    uiDensity: UiDensity = UiDensity.STANDARD,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -247,23 +223,12 @@ fun ZlibxTheme(
     val context = LocalContext.current
     val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    // 无条件生成种子配色（内部 remember，调用位置须稳定），再决定是否采用。
-    // 入参均为封闭枚举与区间内数值，正常路径不会抛异常；
-    // Compose 编译器禁止 try/catch 与 runCatching 包住 @Composable 调用
-    // （ILLEGAL_TRY_CATCH_AROUND_COMPOSABLE / ILLEGAL_RUN_CATCHING_AROUND_COMPOSABLE），
-    // 故不做异常兜底。手写 Light/DarkColors 仅在动态/种子路径都不适用时回退。
-    val generatedScheme: ColorScheme = rememberDynamicColorScheme(
-        seedColor = Color(seedPreset.argb),
-        isDark = darkTheme,
-        style = paletteStyle.toPaletteStyle(),
-        contrastLevel = contrastLevel.value.coerceIn(-1.0, 1.0),
-    )
-
-    // 动态取色开且系统支持时优先系统壁纸配色；否则用种子色生成。
+    // 动态取色开且系统支持时优先系统壁纸配色；否则用暖米白默认配色。
     val colorScheme = when {
         dynamicColor && supportsDynamic ->
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        else -> generatedScheme
+        darkTheme -> DarkColors
+        else -> LightColors
     }
 
     // 状态栏/导航栏图标明暗跟随 App 内切换的主题，而不是系统主题。
@@ -279,14 +244,9 @@ fun ZlibxTheme(
         }
     }
 
-    // 界面密度只缩放 dp 密度（间距/组件尺寸），fontScale 原样保留、字号不变。
-    // 系数相对当前密度计算，只应在根部调用一次，嵌套调用会叠乘。
-    val baseDensity = LocalDensity.current
+    // 不覆盖 LocalDensity：density 与 fontScale 均跟随系统，
+    // 文字大小由系统字体大小设置决定。
     CompositionLocalProvider(
-        LocalDensity provides Density(
-            density = baseDensity.density * uiDensity.factor,
-            fontScale = baseDensity.fontScale,
-        ),
         LocalEmphasizedTypography provides AppTypographyEmphasized,
     ) {
         MaterialTheme(

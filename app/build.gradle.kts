@@ -80,7 +80,6 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.window)
-    implementation(libs.material.kolor.material3)
     ksp(libs.androidx.room.compiler)
 
     implementation(platform(libs.compose.bom))
