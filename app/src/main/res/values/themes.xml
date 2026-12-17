@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!--
+      启动窗口主题：使用平台原生 Material 主题，避免引入 XML Material
+      Components 依赖。真正的系统栏边到边由 MainActivity 的
+      enableEdgeToEdge() + Compose Material 3 组件处理。
+    -->
     <style name="Theme.Zlibx" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/zlibx_window_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
     </style>

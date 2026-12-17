@@ -2,4 +2,6 @@
 <resources>
     <color name="zlibx_window_background">#FFFBFE</color>
     <color name="zlibx_launcher_background">#1F6F5C</color>
+    <!-- Flutter 原版启动图标背景色。 -->
+    <color name="ic_launcher_background">#FFEBCC</color>
 </resources>

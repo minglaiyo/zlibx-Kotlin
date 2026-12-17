@@ -1,25 +1,23 @@
 package io.github.minglaiyo.zlibx.feature.feed
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ViewList
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -27,7 +25,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,9 +39,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
+import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
+import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
+import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
+import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 import io.github.minglaiyo.zlibx.core.ui.BookGridCard
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
-import io.github.minglaiyo.zlibx.core.designsystem.staggerEntrance
 import io.github.minglaiyo.zlibx.feature.feed.ui.FeedUiState
 import io.github.minglaiyo.zlibx.feature.feed.ui.FeedType
 import io.github.minglaiyo.zlibx.feature.feed.ui.FeedViewModel
@@ -67,14 +68,11 @@ fun FeedScreen(
     var gridMode by remember { mutableStateOf(true) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = { Text(feedTitle(state.type), maxLines = 1) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
+            AppTopBar(
+                title = feedTitle(state.type),
+                onBack = onBack,
                 actions = {
                     IconButton(onClick = viewModel::refresh, enabled = !state.refreshing) {
                         Icon(Icons.Filled.Refresh, contentDescription = null)
@@ -98,20 +96,18 @@ fun FeedScreen(
         ) {
             Box(Modifier.fillMaxSize()) {
                 when {
-                    state.loading -> Box(
-                        Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator() }
+                    state.loading -> LoadingState(rows = 5)
 
-                    state.error != null && state.books.isEmpty() -> FeedError(
-                        text = state.error.orEmpty(),
+                    state.error != null && state.books.isEmpty() -> ErrorState(
+                        message = state.error.orEmpty(),
+                        retryText = "重试",
                         onRetry = viewModel::load,
                     )
 
-                    state.books.isEmpty() -> FeedError(
-                        text = state.error.orEmpty().ifEmpty { "暂无内容" },
-                        onRetry = viewModel::load,
-                        retryLabel = "换一批",
+                    state.books.isEmpty() -> EmptyState(
+                        title = "暂无内容",
+                        actionText = "换一批",
+                        onAction = viewModel::load,
                     )
 
                     else -> FeedContent(state, gridMode, viewModel, onBookClick)
@@ -150,23 +146,23 @@ private fun FeedContent(
         }
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(minSize = 110.dp),
-            contentPadding = PaddingValues(vertical = 8.dp),
+            columns = GridCells.Adaptive(minSize = 104.dp),
+            contentPadding = PaddingValues(horizontal = AppSpacing.ScreenHorizontal, vertical = 16.dp),
             modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            itemsIndexed(state.books, key = { _, book -> "${book.id}-${book.format ?: ""}" }) { index, book ->
+            items(state.books, key = { "${it.id}-${it.format ?: ""}" }) { book ->
                 BookGridCard(
                     title = book.title,
                     metaLine = book.metaLine,
                     coverUrl = book.coverUrl,
                     extension = book.format,
                     onClick = click(book),
-                    modifier = Modifier.staggerEntrance(index),
                 )
             }
             if (state.loadingMore) {
-                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
                         Modifier.fillMaxWidth().padding(vertical = 16.dp),
                         contentAlignment = Alignment.Center,
@@ -175,8 +171,11 @@ private fun FeedContent(
             }
         }
     } else {
-        LazyColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(state.books, key = { _, book -> "${book.id}-${book.format ?: ""}" }) { index, book ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 2.dp),
+        ) {
+            items(state.books, key = { "${it.id}-${it.format ?: ""}" }) { book ->
                 BookListRow(
                     title = book.title,
                     author = book.author,
@@ -184,7 +183,6 @@ private fun FeedContent(
                     coverUrl = book.coverUrl,
                     extension = book.format,
                     onClick = click(book),
-                    modifier = Modifier.staggerEntrance(index),
                 )
             }
             if (state.loadingMore) {
@@ -209,27 +207,6 @@ private fun FeedContent(
                     .fillMaxWidth()
                     .padding(12.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun FeedError(
-    text: String,
-    onRetry: () -> Unit,
-    retryLabel: String = "重试",
-) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 32.dp),
-            )
-            androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
-            Button(onClick = onRetry) { Text(retryLabel) }
         }
     }
 }

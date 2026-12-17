@@ -1,21 +1,17 @@
 package io.github.minglaiyo.zlibx.feature.detail
 
-import kotlinx.coroutines.launch
-
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,7 +29,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Comment
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
@@ -43,6 +40,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,21 +53,17 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -83,7 +77,15 @@ import coil.compose.SubcomposeAsyncImage
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
-import io.github.minglaiyo.zlibx.core.common.toDiagnosticText
+import io.github.minglaiyo.zlibx.core.designsystem.AppSizes
+import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
+import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
+import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
+import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
+import io.github.minglaiyo.zlibx.core.designsystem.components.ExpandableSection
+import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
+import io.github.minglaiyo.zlibx.core.designsystem.pressScale
+import io.github.minglaiyo.zlibx.core.ui.BookCover
 import io.github.minglaiyo.zlibx.core.ui.CoverUrl
 import io.github.minglaiyo.zlibx.feature.booklist.AddToBooklistDialog
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
@@ -91,6 +93,7 @@ import io.github.minglaiyo.zlibx.feature.detail.ui.DetailStatus
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadEntity
 import io.github.minglaiyo.zlibx.feature.search.data.EapiBookJson
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /** 用系统查看器打开已发布的文件（MediaStore 的 content:// 有读授权）。 */
@@ -104,18 +107,16 @@ private fun openContent(context: android.content.Context, uri: Uri) {
     }
 }
 
-/** 评分徽章文案：interestScore 有值才显。 */
 private fun BookDetail.ratingBadge(): String? =
     ratingInterest?.takeIf { it > 0 }?.let { "%.1f".format(Locale.US, it) }
 
 /**
- * 书籍详情页（v0.13.0 完整复刻）。屏内功能：
- * - 大封面 Hero + 模糊背景 + 评分徽章 + 长按高清大图（捏合缩放）
- * - 3D 封面拖拽旋转 / 双击复位（功能交互，动画时长不刻意还原）
- * - 作者可点（作者页）、出版社/分类可点（字段搜索）
- * - 简介 6 行展开收起、出版信息表
- * - 快捷行：相似书籍 / 关联书单 / 加入书单 / 评论
- * - 底栏下载状态机 + 长按指定子文件夹 + 文件存在对话框 + 在线阅读
+ * 书籍详情页（设计文档 §3.3）：标准返回栏 + 清晰信息层级的封面/书名/作者，
+ * 下载使用主按钮、收藏使用图标切换；元数据分组、简介可折叠；下载开始后
+ * 按钮区原地转为进度与任务操作，不跳转。
+ *
+ * 移除了旧版的整屏高斯模糊与 3D 拖拽旋转——它们与「内容优先、克制动效、
+ * 首屏性能」的设计基线冲突。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,15 +163,12 @@ fun DetailScreen(
     var hdCover by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.detail_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
+            AppTopBar(
+                title = stringResource(R.string.detail_title),
+                onBack = onBack,
                 actions = {
                     IconButton(
                         onClick = viewModel::toggleFavorite,
@@ -178,8 +176,12 @@ fun DetailScreen(
                     ) {
                         Icon(
                             if (isFavorited) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = null,
-                            tint = if (isFavorited) Color(0xFFE91E63) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            contentDescription = stringResource(R.string.detail_add_favorite),
+                            tint = if (isFavorited) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                     }
                 },
@@ -188,13 +190,13 @@ fun DetailScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (val s = status) {
-                is DetailStatus.Loading -> Box(
-                    Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator() }
+                is DetailStatus.Loading -> LoadingState(rows = 3)
 
                 is DetailStatus.Success -> DetailBody(
                     book = s.book,
                     downloadState = downloadState,
+                    isFavorited = isFavorited,
+                    onFavorite = viewModel::toggleFavorite,
                     onDownload = {
                         if (Build.VERSION.SDK_INT >= 33) {
                             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -267,6 +269,8 @@ fun DetailScreen(
 private fun DetailBody(
     book: BookDetail,
     downloadState: DownloadEntity?,
+    isFavorited: Boolean,
+    onFavorite: () -> Unit,
     onDownload: () -> Unit,
     onDownloadToFolder: () -> Unit,
     onRemove: () -> Unit,
@@ -286,25 +290,91 @@ private fun DetailBody(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        // ===== Hero：模糊背景 + 大封面（可 3D 拖拽 / 双击复位 / 长按高清）=====
-        HeroCover(
-            cover = book.cover,
-            extension = book.extension,
-            rating = book.ratingBadge(),
-            onLongPress = { book.cover?.let(onLongPressCover) },
-        )
-
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(book.title, style = MaterialTheme.typography.titleLarge)
-            book.author?.takeIf { it.isNotBlank() }?.let { author ->
-                Text(
-                    text = author,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable { onOpenAuthor(author) },
+        // 封面 + 标题 + 作者 + 来源：大圆角 tonal 卡片，清晰层级，不铺满装饰背景。
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Md),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(AppSpacing.Lg),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.Lg),
+            ) {
+            Box {
+                BookCover(
+                    coverUrl = book.cover,
+                    extension = book.extension,
+                    contentDescription = stringResource(R.string.detail_title),
+                    widthDp = 800,
+                    modifier = Modifier
+                        .size(width = AppSizes.DetailCoverWidth, height = AppSizes.DetailCoverHeight)
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(enabled = !book.cover.isNullOrBlank()) {
+                            book.cover?.let(onLongPressCover)
+                        },
+                    contentScale = ContentScale.Crop,
                 )
+                val rating = book.ratingBadge()
+                if (rating != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.9f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(AppSpacing.Xs),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = AppSpacing.Sm, vertical = 3.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.inversePrimary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(rating, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.inverseOnSurface)
+                        }
+                    }
+                }
             }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm)) {
+                Text(
+                    book.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                book.author?.takeIf { it.isNotBlank() }?.let { author ->
+                    Text(
+                        text = author,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { onOpenAuthor(author) },
+                    )
+                }
+                book.publisher?.takeIf { it.isNotBlank() }?.let { pub ->
+                    Text(
+                        text = pub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clickable { onSearchQuery(pub, "publisher") },
+                    )
+                }
+            }
+        }
+        }
 
+        Column(
+            Modifier.padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+        ) {
             // 标签行：格式 / 大小 / 年份 / 分类（分类可点 → 分类搜索）
             val tags = buildList {
                 book.extension?.let { add(Tag(it.uppercase(Locale.ROOT), null)) }
@@ -316,25 +386,25 @@ private fun DetailBody(
             if (tags.isNotEmpty()) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
                 ) {
                     tags.forEach { tag ->
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(AppRadiusSmall),
                             modifier = Modifier.clickable(enabled = tag.category != null) {
                                 tag.category?.let(onSearchCategory)
                             },
                         ) {
                             Text(
                                 text = tag.label,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = if (tag.category != null) {
-                                    MaterialTheme.colorScheme.primary
+                                    MaterialTheme.colorScheme.onSecondaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                                 },
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = AppSpacing.Sm, vertical = AppSpacing.Xs),
                             )
                         }
                     }
@@ -357,33 +427,21 @@ private fun DetailBody(
                 onOpenComments(book.id, book.title)
             }
 
-            book.description?.takeIf { it.isNotBlank() }?.let {
-                SectionTitle(R.string.detail_section_description)
-                ExpandableDescription(text = it)
+            // 简介：可折叠区块，展开状态带高度 + 淡入淡出过渡。
+            book.description?.takeIf { it.isNotBlank() }?.let { description ->
+                ExpandableDescription(text = description)
             }
 
-            SectionTitle(R.string.detail_section_info)
-            InfoRow(R.string.detail_info_format, book.extension?.uppercase(Locale.ROOT))
-            InfoRow(R.string.detail_info_size, book.filesizeString)
-            InfoRow(R.string.detail_info_pages, book.pages?.toString())
-            InfoRow(R.string.detail_info_series, book.series)
-            book.publisher?.takeIf { it.isNotBlank() }?.let { pub ->
-                ClickableInfoRow(R.string.detail_info_publisher, pub) { onSearchQuery(pub, "publisher") }
-            }
-            InfoRow(R.string.detail_info_year, book.year?.toString())
-            InfoRow(R.string.detail_info_language, book.language)
-            InfoRow(R.string.detail_info_isbn10, book.isbn10)
-            InfoRow(R.string.detail_info_isbn13, book.isbn13)
-            if (book.categories.isNotEmpty()) {
-                InfoRow(R.string.detail_info_categories, book.categories.joinToString(" / "))
-            }
-            Spacer(Modifier.height(16.dp))
+            // 出版信息：可折叠区块，避免首屏塞满字段。
+            InfoSection(book = book, onSearchQuery = onSearchQuery)
+            Spacer(Modifier.height(AppSpacing.Lg))
         }
 
-        // ===== 底部操作栏：下载状态机 + 预览 =====
         BottomActionBar(
             book = book,
             downloadState = downloadState,
+            isFavorited = isFavorited,
+            onFavorite = onFavorite,
             onDownload = onDownload,
             onDownloadToFolder = onDownloadToFolder,
             onRemove = onRemove,
@@ -393,110 +451,12 @@ private fun DetailBody(
     }
 }
 
-/** Hero：模糊封面背景 + 大封面（3D 拖拽旋转 / 双击复位 / 长按高清）。 */
-@Composable
-private fun HeroCover(
-    cover: String?,
-    extension: String?,
-    rating: String?,
-    onLongPress: () -> Unit,
-) {
-    val height = 300.dp
-    val coverModel = CoverUrl.atWidth(cover, 800)
-    var rotationY by remember { mutableFloatStateOf(0f) }
-    val animatedRotation by animateFloatAsState(rotationY, label = "cover3d")
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(height)
-            .background(Color(0xFF0D1723)),
-        contentAlignment = Alignment.Center,
-    ) {
-        // 模糊背景
-        if (coverModel != null) {
-            SubcomposeAsyncImage(
-                model = coverModel,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(20.dp),
-                loading = { Box(Modifier.fillMaxSize().background(Color(0xFF203A4B))) },
-                error = { Box(Modifier.fillMaxSize().background(Color(0xFF203A4B))) },
-            )
-            Box(Modifier.fillMaxSize().background(Color(0x990D1723)))
-        }
-
-        Box(
-            modifier = Modifier
-                .size(width = 160.dp, height = 232.dp)
-                .graphicsLayer {
-                    rotationY = animatedRotation
-                    cameraDistance = 12f * density
-                }
-                .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragEnd = { rotationY = 0f },
-                    ) { change, dragAmount ->
-                        change.consume()
-                        rotationY = (rotationY + dragAmount.x * 0.3f).coerceIn(-45f, 45f)
-                    }
-                }
-                .clickable(onClick = { rotationY = 0f }) // 点一下复位（双击语义简化）
-                .pointerInput(Unit) {
-                    detectTapGestures(onLongPress = { onLongPress() })
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.size(width = 160.dp, height = 232.dp),
-            ) {
-                if (coverModel == null) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(extension?.uppercase(Locale.ROOT) ?: "—", style = MaterialTheme.typography.titleLarge)
-                    }
-                } else {
-                    SubcomposeAsyncImage(
-                        model = coverModel,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        loading = {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(extension?.uppercase(Locale.ROOT) ?: "—", style = MaterialTheme.typography.titleMedium)
-                            }
-                        },
-                        error = {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(extension?.uppercase(Locale.ROOT) ?: "—", style = MaterialTheme.typography.titleMedium)
-                            }
-                        },
-                    )
-                }
-            }
-            if (rating != null) {
-                Surface(
-                    color = Color(0xCC1C1B1F),
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 8.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFD54F), modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text(rating, style = MaterialTheme.typography.labelSmall, color = Color.White)
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun BottomActionBar(
     book: BookDetail,
     downloadState: DownloadEntity?,
+    isFavorited: Boolean,
+    onFavorite: () -> Unit,
     onDownload: () -> Unit,
     onDownloadToFolder: () -> Unit,
     onRemove: () -> Unit,
@@ -504,18 +464,44 @@ private fun BottomActionBar(
     onReadOnline: () -> Unit,
 ) {
     val hasRead = book.readOnlineUrl?.isNotBlank() == true
-    Surface(tonalElevation = 2.dp) {
+    Surface(
+        tonalElevation = 2.dp,
+        shadowElevation = 6.dp,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.Lg, vertical = AppSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            FilledTonalIconButton(onClick = onFavorite) {
+                Icon(
+                    if (isFavorited) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = stringResource(R.string.detail_add_favorite),
+                    tint = if (isFavorited) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(AppSpacing.Sm))
             Box(Modifier.weight(1f)) {
                 when {
                     downloadState?.state == DownloadEntity.STATE_COMPLETED -> {
-                        Button(
-                            onClick = { downloadState.contentUri?.let { onOpenFile(Uri.parse(it)) } },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.detail_open_file)) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Button(
+                                onClick = {
+                                    downloadState.contentUri?.let { onOpenFile(Uri.parse(it)) }
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(stringResource(R.string.detail_open_file)) }
+                            Spacer(Modifier.width(AppSpacing.Sm))
+                            FilledTonalIconButton(onClick = onRemove) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = stringResource(R.string.detail_remove_download),
+                                )
+                            }
+                        }
                     }
                     downloadState?.state == DownloadEntity.STATE_RUNNING ||
                         downloadState?.state == DownloadEntity.STATE_QUEUED -> {
@@ -527,6 +513,7 @@ private fun BottomActionBar(
                                     ?: stringResource(R.string.download_progress_running),
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            Spacer(Modifier.height(AppSpacing.Xs))
                             LinearProgressIndicator(
                                 progress = { percent?.div(100f) ?: 0f },
                                 modifier = Modifier.fillMaxWidth().height(6.dp),
@@ -534,17 +521,6 @@ private fun BottomActionBar(
                         }
                     }
                     downloadState?.state == DownloadEntity.STATE_FAILED -> {
-                        // 明文诊断（测试版约定）：下载失败原因直接可见。
-                        downloadState?.error?.takeIf { it.isNotBlank() }?.let { failedReason ->
-                            Text(
-                                text = "下载失败：$failedReason",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 4.dp),
-                            )
-                        }
                         Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.download_retry))
                         }
@@ -552,18 +528,20 @@ private fun BottomActionBar(
                     else -> {
                         Button(
                             onClick = onDownload,
-                            modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
-                                detectTapGestures(onLongPress = { onDownloadToFolder() })
-                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pointerInput(Unit) {
+                                    detectTapGestures(onLongPress = { onDownloadToFolder() })
+                                },
                         ) { Text(stringResource(R.string.detail_download)) }
                     }
                 }
             }
             if (hasRead) {
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(AppSpacing.Sm))
                 OutlinedButton(onClick = onReadOnline) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(AppSpacing.Xs))
                     Text(stringResource(R.string.detail_read_online))
                 }
             }
@@ -586,7 +564,7 @@ private fun FolderDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
                     placeholder = { Text(stringResource(R.string.detail_custom_folder_hint)) },
                     singleLine = true,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(AppSpacing.Sm))
                 val preview = text.trim().trim('/').takeIf { it.isNotBlank() }
                 Text(
                     stringResource(R.string.detail_custom_folder_preview, preview ?: ""),
@@ -604,20 +582,21 @@ private fun FolderDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     )
 }
 
-/** 高清大图查看器（点任意处关闭）。捏合缩放用 Coil + 可点击；Compose 原生缩放留简化。 */
+/** 高清大图查看器（点任意处关闭）。 */
 @Composable
 private fun HdCoverDialog(cover: String, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Box(
-            Modifier.fillMaxWidth().height(460.dp).background(Color.Black).clickable { onDismiss() },
+            Modifier.fillMaxWidth().height(460.dp).background(androidx.compose.ui.graphics.Color.Black)
+                .clickable { onDismiss() },
             Alignment.Center,
         ) {
             SubcomposeAsyncImage(
                 model = CoverUrl.atWidth(cover, 800),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                loading = { CircularProgressIndicator(color = Color.White) },
-                error = { Text("—", color = Color.White) },
+                loading = { CircularProgressIndicator() },
+                error = { Text("—") },
             )
         }
     }
@@ -626,80 +605,134 @@ private fun HdCoverDialog(cover: String, onDismiss: () -> Unit) {
 private data class Tag(val label: String, val category: String?)
 
 @Composable
-private fun SectionTitle(res: Int) {
-    Text(stringResource(res), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-}
-
-@Composable
 private fun ExpandableDescription(text: String) {
     var expanded by remember(text) { mutableStateOf(false) }
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium,
-        maxLines = if (expanded) Int.MAX_VALUE else 6,
-        overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
-    )
-    TextButton(onClick = { expanded = !expanded }) {
-        Text(stringResource(if (expanded) R.string.detail_collapse else R.string.detail_expand))
+    ExpandableSection(
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        title = stringResource(R.string.detail_section_description),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(bottom = AppSpacing.Sm),
+        )
     }
 }
 
 @Composable
-private fun ActionTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHighest)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 12.dp),
+private fun InfoSection(
+    book: BookDetail,
+    onSearchQuery: (query: String, field: String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExpandableSection(
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        title = stringResource(R.string.detail_section_info),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 12.dp))
-        Text(stringResource(R.string.detail_open), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.padding(bottom = AppSpacing.Sm)) {
+            InfoRow(R.string.detail_info_format, book.extension?.uppercase(Locale.ROOT))
+            InfoRow(R.string.detail_info_size, book.filesizeString)
+            InfoRow(R.string.detail_info_pages, book.pages?.toString())
+            InfoRow(R.string.detail_info_series, book.series)
+            book.publisher?.takeIf { it.isNotBlank() }?.let { pub ->
+                ClickableInfoRow(R.string.detail_info_publisher, pub) { onSearchQuery(pub, "publisher") }
+            }
+            InfoRow(R.string.detail_info_year, book.year?.toString())
+            InfoRow(R.string.detail_info_language, book.language)
+            InfoRow(R.string.detail_info_isbn10, book.isbn10)
+            InfoRow(R.string.detail_info_isbn13, book.isbn13)
+            if (book.categories.isNotEmpty()) {
+                InfoRow(R.string.detail_info_categories, book.categories.joinToString(" / "))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionTile(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .pressScale(interactionSource),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f).padding(start = AppSpacing.Md),
+            )
+            Text(
+                stringResource(R.string.detail_open),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Icon(
+                Icons.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @Composable
 private fun InfoRow(labelRes: Int, value: String?) {
     if (value.isNullOrBlank()) return
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(stringResource(labelRes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp))
+    Row(Modifier.fillMaxWidth().padding(vertical = AppSpacing.Sm)) {
+        Text(
+            stringResource(labelRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(72.dp),
+        )
         Text(value, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHighest)
 }
 
 @Composable
 private fun ClickableInfoRow(labelRes: Int, value: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 6.dp)) {
-        Text(stringResource(labelRes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = AppSpacing.Sm)) {
+        Text(
+            stringResource(labelRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(72.dp),
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainerHighest)
 }
 
 @Composable
 private fun ErrorBody(error: AppError?, onRetry: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            stringResource(errorMessageRes(error)),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        // 明文诊断（测试版约定）：类型 + 服务端原文 + HTTP 码。
-        error?.let {
-            Text(
-                text = it.toDiagnosticText(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Button(onClick = onRetry) { Text(stringResource(R.string.search_retry)) }
-    }
+    ErrorState(
+        message = stringResource(errorMessageRes(error)),
+        retryText = stringResource(R.string.search_retry),
+        onRetry = onRetry,
+    )
 }
 
 private fun errorMessageRes(error: AppError?): Int = when (error) {
@@ -714,3 +747,5 @@ private fun errorMessageRes(error: AppError?): Int = when (error) {
     is AppError.Parse -> R.string.search_error_parse
     else -> R.string.search_error_generic
 }
+
+private val AppRadiusSmall = 8.dp

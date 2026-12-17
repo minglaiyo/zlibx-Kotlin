@@ -58,6 +58,18 @@ data class CommentsPage(
     val disabled: Boolean = false,
 )
 
+/** 用户评论页的一条：评论本体 + 所属书（用户评论接口不带在评论里，走 titles 映射）。 */
+data class UserCommentEntry(
+    val comment: BookComment,
+    val bookId: String,
+    val bookTitle: String = "",
+)
+
+/** 用户评论接口的一页结果。 */
+data class UserCommentsPage(
+    val entries: List<UserCommentEntry> = emptyList(),
+)
+
 /** 一条评论的点赞态（数量 + 当前用户是否已赞）。 */
 data class CommentReaction(
     val count: Int = 0,

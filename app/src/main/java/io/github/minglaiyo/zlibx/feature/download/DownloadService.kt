@@ -15,6 +15,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.github.minglaiyo.zlibx.MainActivity
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.download.DownloadLinkResolver
+import io.github.minglaiyo.zlibx.core.errorreport.ErrorCategory
+import io.github.minglaiyo.zlibx.core.errorreport.ErrorReporter
 import io.github.minglaiyo.zlibx.core.download.MediaStorePublisher
 import io.github.minglaiyo.zlibx.core.download.ResumableDownloader
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadDao
@@ -46,6 +48,7 @@ class DownloadService : Service() {
     @Inject lateinit var baseUrlRepository: io.github.minglaiyo.zlibx.core.network.BaseUrlRepository
     @Inject lateinit var sessionManager: io.github.minglaiyo.zlibx.core.auth.SessionManager
     @Inject lateinit var authRepository: io.github.minglaiyo.zlibx.feature.auth.AuthRepository
+    @Inject lateinit var errorReporter: ErrorReporter
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var processingJob: Job? = null
@@ -121,6 +124,7 @@ class DownloadService : Service() {
 
     private suspend fun processOne(item: DownloadEntity) {
         dao.setState(item.id, DownloadEntity.STATE_RUNNING, System.currentTimeMillis())
+        errorReporter.breadcrumb("download", "开始下载 ${item.title} (${item.bookId})")
         try {
             // 解析下载链接（envelope / 端点即文件 / 拒绝原因），带会话恢复。
             val resolution = resolveWithSessionRecovery(item)
@@ -166,9 +170,28 @@ class DownloadService : Service() {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: DownloadFailure) {
+            errorReporter.reportError(
+                error = e.error,
+                source = "download:${item.bookId}",
+                extras = mapOf(
+                    "bookId" to item.bookId,
+                    "format" to (item.format ?: ""),
+                    "title" to item.title,
+                ),
+            )
             dao.setFailed(item.id, DownloadEntity.STATE_FAILED, e.userMessage, System.currentTimeMillis())
             notifyFailed(item, e.userMessage)
         } catch (e: Exception) {
+            errorReporter.reportThrowable(
+                throwable = e,
+                source = "download:${item.bookId}",
+                category = ErrorCategory.DOWNLOAD,
+                extras = mapOf(
+                    "bookId" to item.bookId,
+                    "format" to (item.format ?: ""),
+                    "title" to item.title,
+                ),
+            )
             val msg = e.message ?: e.javaClass.simpleName
             dao.setFailed(item.id, DownloadEntity.STATE_FAILED, msg, System.currentTimeMillis())
             notifyFailed(item, msg)

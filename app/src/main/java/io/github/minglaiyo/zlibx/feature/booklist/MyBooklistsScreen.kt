@@ -1,7 +1,9 @@
 package io.github.minglaiyo.zlibx.feature.booklist
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,12 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,11 +41,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +67,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
 import io.github.minglaiyo.zlibx.R
+import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
+import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
+import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
+import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
+import io.github.minglaiyo.zlibx.core.designsystem.pressScale
 import io.github.minglaiyo.zlibx.core.ui.CoverUrl
 import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistCard
 import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistsSection
@@ -90,19 +95,19 @@ fun MyBooklistsScreen(
     var deleteTarget by remember { mutableStateOf<BooklistCard?>(null) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.my_booklists_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
+            AppTopBar(
+                title = stringResource(R.string.my_booklists_title),
+                onBack = onBack,
             )
         },
         floatingActionButton = {
             if (state.section == BooklistsSection.MINE && !state.needLogin) {
-                FloatingActionButton(onClick = { showCreateDialog = true }) {
+                FloatingActionButton(
+                    onClick = { showCreateDialog = true },
+                    shape = MaterialTheme.shapes.large,
+                ) {
                     Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.my_booklists_create))
                 }
             }
@@ -136,34 +141,22 @@ fun MyBooklistsScreen(
             }
             Box(Modifier.fillMaxSize()) {
                 when {
-                    state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                    state.needLogin -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Text(
-                            stringResource(R.string.my_booklists_need_login),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    state.error != null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(state.error.orEmpty())
-                            Spacer(Modifier.height(12.dp))
-                            Button(onClick = viewModel::load) {
-                                Text(stringResource(R.string.search_retry))
-                            }
-                        }
-                    }
-                    state.lists.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Text(
-                            if (state.section == BooklistsSection.MINE) {
-                                stringResource(R.string.my_booklists_empty_mine)
-                            } else {
-                                stringResource(R.string.my_booklists_empty_generic)
-                            },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    state.loading -> LoadingState(rows = 4)
+                    state.needLogin -> EmptyState(
+                        title = stringResource(R.string.my_booklists_need_login),
+                    )
+                    state.error != null -> ErrorState(
+                        message = state.error.orEmpty(),
+                        retryText = stringResource(R.string.search_retry),
+                        onRetry = viewModel::load,
+                    )
+                    state.lists.isEmpty() -> EmptyState(
+                        title = if (state.section == BooklistsSection.MINE) {
+                            stringResource(R.string.my_booklists_empty_mine)
+                        } else {
+                            stringResource(R.string.my_booklists_empty_generic)
+                        },
+                    )
                     else -> BooklistCards(
                         state = state,
                         onOpen = onOpenBooklist,
@@ -238,6 +231,7 @@ private fun SearchBarRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.large,
         placeholder = { Text(stringResource(R.string.my_booklists_search_hint)) },
         singleLine = true,
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -277,7 +271,7 @@ private fun BooklistCards(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(state.lists, key = { it.id }) { card ->
+        itemsIndexed(state.lists, key = { _, it -> it.id }) { index, card ->
             BooklistCardRow(
                 card = card,
                 mine = state.section == BooklistsSection.MINE,
@@ -314,16 +308,32 @@ private fun BooklistCardRow(
     onTogglePublic: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Card(
-        modifier = Modifier
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = !busy, onClick = onOpen),
+            .pressScale(interactionSource),
     ) {
         Row(
-            Modifier.padding(12.dp),
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (!busy) {
+                        Modifier.clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = onOpen,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CoverStrip(card = card)
