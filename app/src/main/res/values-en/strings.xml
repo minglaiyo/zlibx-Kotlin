@@ -113,8 +113,8 @@
     <string name="account_booklists_summary">自己创建或收藏的书单</string>
     <string name="account_history">浏览历史</string>
     <string name="account_history_summary">最近浏览过的书籍</string>
-    <string name="account_downloads">下载书架</string>
-    <string name="account_downloads_summary">已下载的书籍与下载任务</string>
+    <string name="account_downloads">Download records</string>
+    <string name="account_downloads_summary">Download history (cloud)</string>
     <string name="account_downloads_left">今日剩余下载：%1$d</string>
     <string name="account_logout_confirm_title">退出登录？</string>
     <string name="account_logout_confirm_message">退出后将无法使用收藏、书单与下载功能。</string>
