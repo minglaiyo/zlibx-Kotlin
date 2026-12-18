@@ -9,7 +9,15 @@ class BookCategoryNamesTest {
     @Test
     fun `中文界面命中表内 id 显示中文名`() {
         val localized = BookCategoryNames.localize(307, "History - World history", true)
-        assertEquals("世界历史", localized)
+        assertEquals("世界史", localized)
+    }
+
+    @Test
+    fun `619 显示社会政治哲学`() {
+        assertEquals(
+            "社会政治哲学",
+            BookCategoryNames.localize(619, "Society, Politics & Philosophy - Politics", true),
+        )
     }
 
     @Test
