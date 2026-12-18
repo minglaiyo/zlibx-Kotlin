@@ -80,10 +80,15 @@ class SearchViewModel @Inject constructor(
     private var lastSubmittedQuery: String? = null
 
     init {
-        // 从详情页"作者/出版社/分类"跳转时带入的初始查询词，立即搜索。
-        savedStateHandle.get<String>(ARG_INITIAL_QUERY)?.takeIf { it.isNotBlank() }?.let {
-            _query.value = it
-            submitSearch(it)
+        // 详情页标签点击带入：初始过滤条件 + 可空查询词（空词=按条件浏览，
+        // 如「2015 年的全部书」）；非空时立即搜索。
+        SearchFilters.fromRouteParam(savedStateHandle.get<String>(ARG_FILTERS))?.let {
+            _filters.value = it
+        }
+        val initialQuery = savedStateHandle.get<String>(ARG_INITIAL_QUERY)?.trim().orEmpty()
+        if (initialQuery.isNotEmpty() || _filters.value != SearchFilters()) {
+            _query.value = initialQuery
+            search(initialQuery)
         }
         viewModelScope.launch {
             _query
@@ -184,7 +189,10 @@ class SearchViewModel @Inject constructor(
         searchJob?.cancel()
         _status.value = SearchStatus.Loading
         _loadingMore.value = false
-        viewModelScope.launch { searchPreferences.rememberSearch(query) }
+        // 空查询（纯过滤浏览）不进搜索历史。
+        if (query.isNotBlank()) {
+            viewModelScope.launch { searchPreferences.rememberSearch(query) }
+        }
         searchJob = viewModelScope.launch {
             val id = ++requestId
             val result = searchBooks(_source.value, query, 1, _filters.value)
@@ -204,5 +212,7 @@ class SearchViewModel @Inject constructor(
         const val SEARCH_DEBOUNCE_MILLIS: Long = 300
         /** 外部（详情页可点字段）带入的初始查询词。 */
         const val ARG_INITIAL_QUERY: String = "initial_query"
+        /** 详情页标签点击带入的路由参数编码过滤器（SearchFilters.toRouteParam）。 */
+        const val ARG_FILTERS: String = "filters"
     }
 }

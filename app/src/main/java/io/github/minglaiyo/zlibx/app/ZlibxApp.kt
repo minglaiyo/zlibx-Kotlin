@@ -119,6 +119,7 @@ import io.github.minglaiyo.zlibx.feature.home.HomeScreen
 import io.github.minglaiyo.zlibx.feature.library.LibraryScreen
 import io.github.minglaiyo.zlibx.feature.reader.ReaderScreen
 import io.github.minglaiyo.zlibx.feature.search.SearchScreen
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.ui.SearchViewModel
 import io.github.minglaiyo.zlibx.feature.settings.SettingsScreen
 import io.github.minglaiyo.zlibx.feature.similar.SimilarScreen
@@ -573,10 +574,16 @@ private fun AppNavHost(
             )
         }
         // 带初始查询词的搜索（详情页作者/出版社/分类点击）。
+        // 可选 `f` 参数：SearchFilters.toRouteParam 编码的过滤器（标签点击跳转）。
         page(
-            route = "$SEARCH_QUERY_ROUTE/{${SearchViewModel.ARG_INITIAL_QUERY}}",
+            route = "$SEARCH_QUERY_ROUTE/{${SearchViewModel.ARG_INITIAL_QUERY}}?f={${SearchViewModel.ARG_FILTERS}}",
             arguments = listOf(
                 navArgument(SearchViewModel.ARG_INITIAL_QUERY) { type = NavType.StringType },
+                navArgument(SearchViewModel.ARG_FILTERS) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
             ),
         ) {
             SearchScreen(
@@ -835,6 +842,14 @@ private fun AppNavHost(
                 },
                 onSearchCategory = { category ->
                     navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(category)}")
+                },
+                onSearchFilters = { query, filters ->
+                    // 空查询词用空格占位（路径段不能为空），VM 里按空词处理。
+                    val q = Uri.encode(query.ifBlank { " " })
+                    val f = filters?.toRouteParam()
+                    navController.navigate(
+                        "$SEARCH_QUERY_ROUTE/$q" + (f?.let { "?f=${Uri.encode(it)}" } ?: ""),
+                    )
                 },
                 onReadOnline = { url, title ->
                     navController.navigate("$READER_ROUTE/${Uri.encode(url)}/${Uri.encode(title)}")

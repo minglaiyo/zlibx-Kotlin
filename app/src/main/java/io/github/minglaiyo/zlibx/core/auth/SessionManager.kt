@@ -51,7 +51,10 @@ class SessionManager @Inject constructor(
         }
         // 多账号兼容：老版本只有单个活动会话（accounts 为空）时，把当前
         // 会话种进账号列表，保证升级用户立即可用「切换账号」。
-        scope.launch {
+        // 必须与上面的加载同序（runBlocking 构造期完成）：若放 scope.launch，
+        // 「查空→写入」之间用户的 update/switchTo 可能插入，种子会用旧快照
+        // 覆盖掉整个账号列表（真实覆盖 bug，全量测试下必现抖动）。
+        runBlocking {
             if (sessionStore.accounts.first().isEmpty()) {
                 snapshot?.let { current -> sessionStore.saveAccounts(listOf(current)) }
             }

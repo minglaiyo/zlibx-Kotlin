@@ -84,6 +84,7 @@
     <string name="detail_info_format">格式</string>
     <string name="detail_info_size">大小</string>
     <string name="detail_info_pages">页数</string>
+    <string name="detail_pages_unit">页</string>
     <string name="detail_info_series">丛书</string>
     <string name="detail_info_edition">版次</string>
     <string name="detail_info_publisher">出版社</string>
