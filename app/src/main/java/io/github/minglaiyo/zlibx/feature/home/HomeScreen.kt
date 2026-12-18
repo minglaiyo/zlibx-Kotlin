@@ -49,6 +49,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
+import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
@@ -315,12 +316,16 @@ private fun HomeGrid(
     LaunchedEffect(nearEnd) {
         if (nearEnd) viewModel.loadMore()
     }
+    // 底部避让悬浮胶囊：最后一行能完整滚到胶囊上方。
+    val floatingNavPadding = LocalFloatingNavBottomPadding.current
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = 104.dp),
         contentPadding = PaddingValues(
-            horizontal = AppSpacing.ScreenHorizontal,
-            vertical = AppSpacing.Lg,
+            start = AppSpacing.ScreenHorizontal,
+            end = AppSpacing.ScreenHorizontal,
+            top = AppSpacing.Lg,
+            bottom = AppSpacing.Lg + floatingNavPadding,
         ),
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

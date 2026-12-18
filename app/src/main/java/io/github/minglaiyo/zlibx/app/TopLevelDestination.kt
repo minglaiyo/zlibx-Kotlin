@@ -20,7 +20,7 @@ import io.github.minglaiyo.zlibx.R
  * 第一个 tab 是「发现」（原版推荐页布局：搜索胶囊 + 时段问候语 +
  * 随机推荐流），图标对齐原版底栏的火焰；搜索是发现页里点搜索胶囊
  * 进入的二级页。「账号」tab 对齐 Flutter 原版的 AccountScreen：资料
- * 卡 + 各功能入口（我的图书馆 / 我的书单 / 浏览历史 / 下载书架）都
+ * 卡 + 各功能入口（我的图书馆 / 我的书单 / 浏览历史 / 下载记录）都
  * 收在账号页内。
  */
 enum class TopLevelDestination(

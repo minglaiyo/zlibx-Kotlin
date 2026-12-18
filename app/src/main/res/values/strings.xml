@@ -93,9 +93,10 @@
     <string name="detail_info_isbn13">ISBN-13</string>
     <string name="detail_info_categories">分类</string>
     <string name="detail_expand">展开</string>
+    <string name="detail_more_actions">更多操作</string>
     <string name="detail_collapse">收起</string>
     <string name="detail_similar">相似书籍</string>
-    <string name="detail_open">进入</string>
+    <string name="detail_open">查看全部</string>
     <string name="detail_add_favorite">收藏</string>
     <string name="detail_remove_download">删除下载记录</string>
     <string name="detail_favorite_added">已加入收藏</string>
@@ -117,8 +118,8 @@
     <string name="account_booklists_summary">自己创建或收藏的书单</string>
     <string name="account_history">浏览历史</string>
     <string name="account_history_summary">最近浏览过的书籍</string>
-    <string name="account_downloads">下载书架</string>
-    <string name="account_downloads_summary">已下载的书籍与下载任务</string>
+    <string name="account_downloads">下载记录</string>
+    <string name="account_downloads_summary">下载历史（云端）</string>
     <string name="account_downloads_left">今日剩余下载：%1$d</string>
     <string name="account_logout_confirm_title">退出登录？</string>
     <string name="account_logout_confirm_message">退出后将无法使用收藏、书单与下载功能。</string>
@@ -318,4 +319,23 @@
     <string name="my_booklists_need_login">登录后才能使用书单</string>
     <string name="my_booklists_load_more">加载更多</string>
     <string name="booklist_remove_from_list">从书单移除</string>
+    <string name="download_history_title">下载记录</string>
+    <string name="download_history_empty">暂无历史</string>
+    <string name="download_history_empty_message">在其他设备上下载的书籍将显示在这里</string>
+    <string name="download_history_not_logged_in">登录后即可看到你的下载记录</string>
+    <string name="download_history_error">下载记录加载失败</string>
+    <string name="download_history_sort">排序</string>
+    <string name="download_history_sort_date_desc">下载日期 ↓</string>
+    <string name="download_history_sort_date_asc">下载日期 ↑</string>
+    <string name="download_history_sort_title_asc">名称 (A-Z)</string>
+    <string name="download_history_sort_title_desc">名称 (Z-A)</string>
+    <string name="download_history_sort_year">年份</string>
+    <string name="download_history_sort_size_desc">文件大小 ↓</string>
+    <string name="download_history_sort_size_asc">文件大小 ↑</string>
+    <string name="download_history_group_today">今天</string>
+    <string name="download_history_group_yesterday">昨天</string>
+    <string name="download_history_group_this_week">本周</string>
+    <string name="download_history_group_earlier">更早</string>
+    <string name="download_history_group_unknown">未知时间</string>
+    <string name="download_history_close">关闭</string>
 </resources>

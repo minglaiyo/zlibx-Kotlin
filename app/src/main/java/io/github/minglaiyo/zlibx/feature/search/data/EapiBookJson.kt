@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.search.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.HtmlText
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
@@ -118,7 +119,7 @@ object EapiBookJson {
             coverUrl = cleanString(obj.opt("cover")),
             hash = hash?.takeIf { it.isNotEmpty() },
             detailLink = href,
-            description = cleanString(obj.opt("description")),
+            description = HtmlText.toPlainText(cleanString(obj.opt("description"))),
             interestScore = interestScore,
             source = SearchSource.ZLIBRARY,
         )
@@ -170,7 +171,7 @@ object EapiBookJson {
             }?.takeIf { it.isNotEmpty() }
                 ?: cleanString(obj.opt("author")),
             cover = cleanString(obj.opt("cover")),
-            description = cleanString(obj.opt("description")),
+            description = HtmlText.toPlainText(cleanString(obj.opt("description"))),
             publisher = cleanString(obj.opt("publisher")),
             year = when (val raw = obj.opt("year")) {
                 is Number -> raw.toInt()

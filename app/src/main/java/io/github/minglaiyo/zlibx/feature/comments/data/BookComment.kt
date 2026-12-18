@@ -1,5 +1,6 @@
 package io.github.minglaiyo.zlibx.feature.comments.data
 
+import io.github.minglaiyo.zlibx.core.common.HtmlText
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -40,7 +41,7 @@ data class BookComment(
                     null
                 },
                 userId = obj.optLong("user_id"),
-                text = obj.optString("text"),
+                text = HtmlText.toPlainText(obj.optString("text")).orEmpty(),
                 date = obj.optString("date"),
                 userName = user?.optString("name").orEmpty(),
                 userHash = user?.optString("hash").orEmpty(),

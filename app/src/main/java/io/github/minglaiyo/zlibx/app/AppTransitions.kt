@@ -5,66 +5,63 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.scaleOut
+import androidx.compose.ui.graphics.TransformOrigin
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 
 /**
- * 统一页面转场策略（设计文档 §8.2）。把转场封装在导航层，升级导航库时
- * 只需改这里。缓动全部复用 [AppMotion.StandardEasing]，不使用弹簧。
+ * 统一页面转场策略：前进/顶层纯淡入淡出，返回纯缩放。
  *
- * - 前进：新页轻微进入 + 淡入；旧页轻微左移淡出（250ms）。
- * - 返回：反向过渡。
- * - 顶层切换：纯淡入淡出 200ms，不做横向推页（避免误解为浏览历史栈）。
+ * shared axis 小位移 + 顺序淡入淡出 + 封面共享 morph 在真机上
+ * 叠加掉帧、观感花哨（2026-12-18 真机反馈），已整套去掉。
+ * 预测性返回已在 Manifest 开启（enableOnBackInvokedCallback=true），
+ * navigation-compose 以 seekable 方式驱动 pop 转场：手势进度
+ * 直接映射到 [popExit] 的缩放进度，圆角裁剪由页面容器按同一
+ * transition 进度在绘制阶段施加（见 ZlibxApp 的 page 包装），
+ * 静止时不裁剪。返回全程无 alpha：当前页不透明缩放，上一页
+ * 不透明静置在下层露出，避免双页淡入淡出的离屏混合开销；
+ * 松手确认后只补完剩余缩放进度，不再叠淡出拖尾。
+ *
+ * 转场封装在导航层，升级导航库时只需改这里。
  */
 object AppTransitions {
 
-    /** 前进进入：从右侧 1/24 宽度轻微滑入 + 淡入。 */
-    fun forwardEnter(): EnterTransition {
-        val spec = tween<IntOffset>(
-            AppMotion.Navigation.Forward,
-            easing = AppMotion.StandardEasing,
-        )
-        return slideInHorizontally(animationSpec = spec) { it / 24 } +
-            fadeIn(animationSpec = tween(AppMotion.Navigation.Forward))
-    }
+    private fun fadeInSpec(durationMillis: Int) = tween<Float>(
+        durationMillis = durationMillis,
+        easing = AppMotion.StandardEasing,
+    )
 
-    /** 前进去除：轻微左移 + 淡出。 */
-    fun forwardExit(): ExitTransition {
-        val spec = tween<IntOffset>(
-            AppMotion.Navigation.Forward,
-            easing = AppMotion.StandardEasing,
-        )
-        return slideOutHorizontally(animationSpec = spec) { -it / 32 } +
-            fadeOut(animationSpec = tween(AppMotion.Navigation.Forward))
-    }
+    private fun fadeOutSpec(durationMillis: Int) = tween<Float>(
+        durationMillis = durationMillis,
+        easing = AppMotion.StandardEasing,
+    )
 
-    /** 返回进入：从左侧轻微位移 + 淡入。 */
-    fun popEnter(): EnterTransition {
-        val spec = tween<IntOffset>(
-            AppMotion.Navigation.Pop,
-            easing = AppMotion.StandardEasing,
-        )
-        return slideInHorizontally(animationSpec = spec) { -it / 32 } +
-            fadeIn(animationSpec = tween(AppMotion.Navigation.Pop))
-    }
+    /** 前进进入：纯淡入。 */
+    fun forwardEnter(): EnterTransition =
+        fadeIn(fadeInSpec(AppMotion.Navigation.Forward))
 
-    /** 返回出去：向右侧滑出 + 淡出。 */
-    fun popExit(): ExitTransition {
-        val spec = tween<IntOffset>(
-            AppMotion.Navigation.Pop,
-            easing = AppMotion.StandardEasing,
-        )
-        return slideOutHorizontally(animationSpec = spec) { it / 24 } +
-            fadeOut(animationSpec = tween(AppMotion.Navigation.Pop))
-    }
+    /** 前进离开：纯淡出。 */
+    fun forwardExit(): ExitTransition =
+        fadeOut(fadeOutSpec(AppMotion.Navigation.Forward))
 
-    /** 顶层切换进入：纯淡入 200ms，避免页面整体跳动。 */
+    /** 返回进入：无动画，上一页不透明静置在下层直接露出。 */
+    fun popEnter(): EnterTransition = EnterTransition.None
+
+    /** 返回离开：纯缩放至 90%（无 alpha），手势 seek 同步驱动。 */
+    fun popExit(): ExitTransition = scaleOut(
+        animationSpec = tween(
+            durationMillis = AppMotion.Navigation.Pop,
+            easing = AppMotion.StandardEasing,
+        ),
+        targetScale = 0.90f,
+        transformOrigin = TransformOrigin.Center,
+    )
+
+    /** 顶层切换进入：纯淡入。 */
     fun topLevelEnter(): EnterTransition =
-        fadeIn(animationSpec = tween(AppMotion.Navigation.TopLevel))
+        fadeIn(fadeInSpec(AppMotion.Navigation.TopLevel))
 
-    /** 顶层切换出去：短淡出。 */
+    /** 顶层切换离开：纯淡出。 */
     fun topLevelExit(): ExitTransition =
-        fadeOut(animationSpec = tween(AppMotion.Navigation.TopLevel))
+        fadeOut(fadeOutSpec(AppMotion.Navigation.TopLevel))
 }

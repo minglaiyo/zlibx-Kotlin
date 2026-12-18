@@ -1,11 +1,20 @@
 package io.github.minglaiyo.zlibx.app
 
+import android.app.Activity
 import android.net.Uri
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +36,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -36,22 +45,34 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -60,7 +81,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.window.layout.WindowMetricsCalculator
+import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppSizes
+import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
+import io.github.minglaiyo.zlibx.core.ui.LocalSharedCoverClickState
+import io.github.minglaiyo.zlibx.core.ui.SharedCoverClickState
 import io.github.minglaiyo.zlibx.core.errorreport.ErrorReporter
 import io.github.minglaiyo.zlibx.feature.author.AuthorScreen
 import io.github.minglaiyo.zlibx.feature.author.ui.AuthorViewModel
@@ -81,6 +107,7 @@ import io.github.minglaiyo.zlibx.feature.comments.ui.CommentsViewModel
 import io.github.minglaiyo.zlibx.feature.detail.DetailScreen
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
 import io.github.minglaiyo.zlibx.feature.diagnostics.DiagnosticsScreen
+import io.github.minglaiyo.zlibx.feature.downloadhistory.DownloadHistoryScreen
 import io.github.minglaiyo.zlibx.feature.errorreport.ErrorReportsScreen
 import io.github.minglaiyo.zlibx.feature.account.AccountScreen
 import io.github.minglaiyo.zlibx.feature.favorites.FavoritesScreen
@@ -96,6 +123,8 @@ import io.github.minglaiyo.zlibx.feature.search.ui.SearchViewModel
 import io.github.minglaiyo.zlibx.feature.settings.SettingsScreen
 import io.github.minglaiyo.zlibx.feature.similar.SimilarScreen
 import io.github.minglaiyo.zlibx.feature.similar.ui.SimilarViewModel
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * 应用导航壳（设计文档 §3）：
@@ -108,6 +137,7 @@ import io.github.minglaiyo.zlibx.feature.similar.ui.SimilarViewModel
 @Composable
 fun ZlibxApp() {
     val navController = rememberNavController()
+    val sharedCoverClickState = remember { SharedCoverClickState() }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
 
@@ -125,6 +155,9 @@ fun ZlibxApp() {
     val showNavigation = currentDestination?.hierarchy?.any { it.route in topLevelRoutes } == true
 
     val openDetail: (String, String, String?) -> Unit = { id, hash, title ->
+        // 被点行已记录 coverUrl，此处补目标 id，供详情页校验后
+        // 提前取色（见 SharedCover）。
+        sharedCoverClickState.pendingBookId = id
         val base = "$DETAIL_ROUTE/$id/${Uri.encode(hash)}"
         val route = if (title.isNullOrBlank()) {
             base
@@ -143,51 +176,94 @@ fun ZlibxApp() {
         navController.navigate(if (mine) "$base?mine=true" else base)
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= AppSizes.RailBreakpointDp.dp
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current.density
+    // 用 WindowMetricsCalculator 取真实窗口 bounds（含系统栏）判 Rail：
+    // 宽 >= 600dp 且高 >= 480dp。456-600dp 宽（大屏手机竖屏/小平板）
+    // 保持底栏：Rail 占宽后内容区只剩约 376-520dp，与现有
+    // ContentMaxWidth 600dp 居中策略冲突；高 < 480dp（横屏手机）
+    // 同样底栏，避免 Rail 纵向挤压。Activity 取不到时回退
+    // BoxWithConstraints 的 maxWidth 判据。configuration 变化
+    // （旋转/折叠/分屏）触发重组并作为 remember key 重算窗口尺寸。
+    val windowDp = remember(context, configuration, density) {
+        val activity = context as? Activity ?: return@remember null
+        runCatching {
+            val bounds = WindowMetricsCalculator.getOrCreate()
+                .computeCurrentWindowMetrics(activity).bounds
+            (bounds.width() / density) to (bounds.height() / density)
+        }.getOrNull()
+    }
 
-        Row(modifier = Modifier.fillMaxSize()) {
-            if (useRail && showNavigation) {
-                AppNavigationRail(
-                    currentDestination = currentDestination,
-                    onNavigate = { destination ->
-                        navController.navigateToTopLevel(destination)
-                    },
-                )
-            }
+    CompositionLocalProvider(LocalSharedCoverClickState provides sharedCoverClickState) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = windowDp?.let { (widthDp, heightDp) ->
+                widthDp >= AppSizes.RailBreakpointDp && heightDp >= 480f
+            } ?: (maxWidth >= AppSizes.RailBreakpointDp.dp)
 
-            Scaffold(
-                modifier = Modifier.weight(1f),
-                containerColor = MaterialTheme.colorScheme.background,
-                // 沉浸式：顶部不消费 inset，页面内容与透明顶栏直接延伸到
-                // 状态栏下方；底部保留系统导航栏与左右安全区。
-                contentWindowInsets = WindowInsets.systemBars.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
-                ),
-                bottomBar = {
-                    if (!useRail && showNavigation) {
-                        AppBottomNavigationBar(
+            // 悬浮底栏避让下发：手机模式顶层页滚动内容底部预留
+            // 胶囊高+间距+呼吸距；Rail 模式无胶囊，避让为 0。
+            CompositionLocalProvider(
+                LocalFloatingNavBottomPadding provides
+                    if (useRail) 0.dp else AppSizes.FloatingNavContentClearance,
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (useRail && showNavigation) {
+                        AppNavigationRail(
                             currentDestination = currentDestination,
                             onNavigate = { destination ->
                                 navController.navigateToTopLevel(destination)
                             },
                         )
                     }
-                },
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    AppNavHost(
-                        navController = navController,
-                        modifier = Modifier
-                            .widthIn(max = AppSizes.ContentMaxWidth)
-                            .padding(innerPadding),
-                        openDetail = openDetail,
-                        openBooklist = openBooklist,
-                        openBooklistCard = openBooklistCard,
-                    )
+
+                    // 真悬浮：Scaffold 不再用 bottomBar 占位，内容全高
+                    // 铺满（仅扣系统导航栏 inset），胶囊叠在内容之上，
+                    // 内容从胶囊下方透出滚动。
+                    Box(modifier = Modifier.weight(1f)) {
+                        Scaffold(
+                            modifier = Modifier.fillMaxSize(),
+                            containerColor = MaterialTheme.colorScheme.background,
+                            // 沉浸式：顶部不消费 inset，页面内容与透明顶栏直接延伸到
+                            // 状态栏下方；底部保留系统导航栏与左右安全区。
+                            contentWindowInsets = WindowInsets.systemBars.only(
+                                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                            ),
+                        ) { innerPadding ->
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                AppNavHost(
+                                    navController = navController,
+                                    modifier = Modifier
+                                        .widthIn(max = AppSizes.ContentMaxWidth)
+                                        .padding(innerPadding),
+                                    openDetail = openDetail,
+                                    openBooklist = openBooklist,
+                                    openBooklistCard = openBooklistCard,
+                                )
+                            }
+                        }
+
+                    // 胶囊叠层：左右 16dp、底部系统导航栏 inset + 12dp
+                    // （AppBottomNavigationBar 内部 navigationBarsPadding
+                    // + bottom 12dp），无整条不透明背景带。
+                    if (!useRail && showNavigation) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(),
+                        ) {
+                            AppBottomNavigationBar(
+                                currentDestination = currentDestination,
+                                onNavigate = { destination ->
+                                    navController.navigateToTopLevel(destination)
+                                },
+                            )
+                        }
+                    }
+                    }
                 }
             }
         }
@@ -211,9 +287,46 @@ private fun AppBottomNavigationBar(
     // 悬浮胶囊导航栏（参考 legado-with-MD3 的悬浮底栏）：
     // 与屏幕边缘留出间距、四角全圆角、带投影浮在页面背景之上，
     // 选中态由一块可滑动的胶囊指示器标出，图标轻微放大。
+    // 指示器可拖拽：拖动时跟随手指并做不对称形变
+    // （scaleX spring 0.6/250 拉长、scaleY spring 0.7/250 压扁），
+    // 松手吸附最近 tab 并导航；点击行为不变。
     val destinations = TopLevelDestination.entries
     val selectedIndex = destinations.indexOfFirst { destination ->
         currentDestination?.hierarchy?.any { it.route == destination.route } == true
+    }
+    val scope = rememberCoroutineScope()
+    // 指示器位置（tab 单位，可为小数）。拖拽时 snapTo 手指位置，
+    // 点击/外部导航时 spring 跟随 selectedIndex。
+    val indicatorPos = remember {
+        Animatable(selectedIndex.coerceAtLeast(0).toFloat())
+    }
+    var dragging by remember { mutableStateOf(false) }
+    val currentSelected by rememberUpdatedState(selectedIndex)
+    val currentOnNavigate by rememberUpdatedState(onNavigate)
+
+    LaunchedEffect(selectedIndex) {
+        if (!dragging && selectedIndex >= 0) {
+            indicatorPos.animateTo(
+                selectedIndex.toFloat(),
+                spring(dampingRatio = 0.85f, stiffness = 380f),
+            )
+        }
+    }
+    val indicatorScaleX by animateFloatAsState(
+        targetValue = if (dragging) 1.28f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 250f),
+        label = "navIndicatorScaleX",
+    )
+    val indicatorScaleY by animateFloatAsState(
+        targetValue = if (dragging) 0.86f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 250f),
+        label = "navIndicatorScaleY",
+    )
+    // 拖拽中高亮离指示器最近的 tab，松手前给吸附预览。
+    val displaySelected = if (dragging) {
+        indicatorPos.value.roundToInt().coerceIn(0, destinations.lastIndex)
+    } else {
+        selectedIndex
     }
 
     Box(
@@ -221,13 +334,13 @@ private fun AppBottomNavigationBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp)
-            .padding(top = 4.dp, bottom = 12.dp),
+            .padding(bottom = AppSizes.FloatingNavBottomMargin),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp),
+                .height(AppSizes.FloatingNavHeight),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -240,36 +353,91 @@ private fun AppBottomNavigationBar(
                     .padding(4.dp),
             ) {
                 val tabWidth = maxWidth / destinations.size
-                val indicatorOffset by animateDpAsState(
-                    targetValue = tabWidth * selectedIndex.coerceAtLeast(0),
-                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 380f),
-                    label = "navIndicatorOffset",
-                )
-                if (selectedIndex >= 0) {
-                    Box(
-                        modifier = Modifier
-                            .offset(x = indicatorOffset)
-                            .width(tabWidth)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically,
+                val tabWidthPx = with(LocalDensity.current) { tabWidth.toPx() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(tabWidthPx, destinations.size) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    dragging = true
+                                    scope.launch {
+                                        indicatorPos.stop()
+                                        indicatorPos.snapTo(
+                                            (offset.x / tabWidthPx - 0.5f)
+                                                .coerceIn(0f, destinations.lastIndex.toFloat()),
+                                        )
+                                    }
+                                },
+                                onDragEnd = {
+                                    dragging = false
+                                    val target = indicatorPos.value.roundToInt()
+                                        .coerceIn(0, destinations.lastIndex)
+                                    scope.launch {
+                                        indicatorPos.animateTo(
+                                            target.toFloat(),
+                                            spring(dampingRatio = 0.75f, stiffness = 320f),
+                                        )
+                                    }
+                                    if (target != currentSelected) {
+                                        currentOnNavigate(destinations[target])
+                                    }
+                                },
+                                onDragCancel = {
+                                    dragging = false
+                                    scope.launch {
+                                        indicatorPos.animateTo(
+                                            currentSelected.coerceAtLeast(0).toFloat(),
+                                            spring(dampingRatio = 0.85f, stiffness = 380f),
+                                        )
+                                    }
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    scope.launch {
+                                        indicatorPos.snapTo(
+                                            (change.position.x / tabWidthPx - 0.5f)
+                                                .coerceIn(0f, destinations.lastIndex.toFloat()),
+                                        )
+                                    }
+                                },
+                            )
+                        },
                 ) {
-                    destinations.forEachIndexed { index, destination ->
-                        val selected = index == selectedIndex
-                        FloatingNavItem(
-                            label = stringResource(destination.labelRes),
-                            icon = if (selected) destination.selectedIcon else destination.icon,
-                            selected = selected,
-                            onClick = { onNavigate(destination) },
+                    if (selectedIndex >= 0 || dragging) {
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                                .width(tabWidth)
+                                .fillMaxHeight()
+                                // 位置/形变动画值只在 graphicsLayer 里读：
+                                // 旧写法 offset 在组合里读 indicatorPos，
+                                // spring/拖拽期间每帧重组整条底栏，
+                                // 与顶层 fade-through 转场叠加抢帧。
+                                .graphicsLayer {
+                                    translationX = tabWidthPx * indicatorPos.value
+                                    scaleX = indicatorScaleX
+                                    scaleY = indicatorScaleY
+                                }
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        destinations.forEachIndexed { index, destination ->
+                            val selected = index == displaySelected
+                            FloatingNavItem(
+                                label = stringResource(destination.labelRes),
+                                icon = if (selected) destination.selectedIcon else destination.icon,
+                                selected = selected,
+                                onClick = { onNavigate(destination) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+                        }
                     }
                 }
             }
@@ -381,7 +549,7 @@ private fun AppNavHost(
     ) {
         // 首页（发现 / 推荐页）：搜索胶囊 + HOT/NEW 快捷入口 + 随机
         // 推荐流，布局逻辑对齐 Flutter 原版 HomeTab。
-        composable(
+        page(
             route = TopLevelDestination.SEARCH.route,
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
@@ -393,7 +561,7 @@ private fun AppNavHost(
             )
         }
         // 搜索页（发现页搜索胶囊点按进入的二级页）。
-        composable(SEARCH_PAGE_ROUTE) {
+        page(SEARCH_PAGE_ROUTE) {
             SearchScreen(
                 onBack = { navController.popBackStack() },
                 onOpenCategories = { navController.navigate(CATEGORIES_DIRECTORY_ROUTE) },
@@ -405,7 +573,7 @@ private fun AppNavHost(
             )
         }
         // 带初始查询词的搜索（详情页作者/出版社/分类点击）。
-        composable(
+        page(
             route = "$SEARCH_QUERY_ROUTE/{${SearchViewModel.ARG_INITIAL_QUERY}}",
             arguments = listOf(
                 navArgument(SearchViewModel.ARG_INITIAL_QUERY) { type = NavType.StringType },
@@ -422,7 +590,7 @@ private fun AppNavHost(
             )
         }
         // 分类目录（站点 /categories 树形浏览）。
-        composable(CATEGORIES_DIRECTORY_ROUTE) {
+        page(CATEGORIES_DIRECTORY_ROUTE) {
             CategoriesDirectoryScreen(
                 onBack = { navController.popBackStack() },
                 onOpenCategory = { categoryId, name ->
@@ -431,7 +599,7 @@ private fun AppNavHost(
             )
         }
         // 分类浏览页：一个分类下的书（HTML 分页路由）。
-        composable(
+        page(
             route = "$CATEGORY_BOOKS_ROUTE/{${CategoryBooks_ARG_ID}}/{${CategoryBooks_ARG_NAME}}",
             arguments = listOf(
                 navArgument(CategoryBooks_ARG_ID) { type = NavType.StringType },
@@ -444,7 +612,7 @@ private fun AppNavHost(
             )
         }
         // 信息流页：热门 / 最新上架 / 随机推送（type 是路由参数）。
-        composable(
+        page(
             route = "$FEED_ROUTE/{${FeedViewModel.ARG_TYPE}}",
             arguments = listOf(
                 navArgument(FeedViewModel_ARG_TYPE) { type = NavType.StringType },
@@ -455,13 +623,13 @@ private fun AppNavHost(
                 onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
             )
         }
-        composable(
+        page(
             route = TopLevelDestination.LIBRARY.route,
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
         ) { LibraryScreen(onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) }) }
         // 账号页（原「收藏」tab）：资料卡 + 我的图书馆/书单/历史/下载入口。
-        composable(
+        page(
             route = TopLevelDestination.ACCOUNT.route,
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
@@ -471,24 +639,24 @@ private fun AppNavHost(
                 onOpenBooklists = { navController.navigate(MY_BOOKLISTS_ROUTE) },
                 onOpenHistory = { navController.navigate(HISTORY_ROUTE) },
                 onOpenMyComments = { navController.navigate(MY_COMMENTS_ROUTE) },
-                onOpenDownloads = { navController.navigateToTopLevel(TopLevelDestination.LIBRARY) },
+                onOpenDownloads = { navController.navigate(DOWNLOAD_HISTORY_ROUTE) },
             )
         }
         // 我的图书馆（收藏书架）：账号页进入的二级页。
-        composable(FAVORITE_BOOKS_ROUTE) {
+        page(FAVORITE_BOOKS_ROUTE) {
             FavoritesScreen(
                 onBack = { navController.popBackStack() },
                 onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
             )
         }
         // 我的书单（我的 / 收藏 / 发现 三个分区）
-        composable(MY_BOOKLISTS_ROUTE) {
+        page(MY_BOOKLISTS_ROUTE) {
             MyBooklistsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenBooklist = openBooklistCard,
             )
         }
-        composable(
+        page(
             route = TopLevelDestination.SETTINGS.route,
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
@@ -498,20 +666,28 @@ private fun AppNavHost(
                 onOpenErrorReports = { navController.navigate(ERROR_REPORTS_ROUTE) },
             )
         }
-        composable(DIAGNOSTICS_ROUTE) {
+        page(DIAGNOSTICS_ROUTE) {
             DiagnosticsScreen(onBack = { navController.popBackStack() })
         }
-        composable(ERROR_REPORTS_ROUTE) {
+        page(ERROR_REPORTS_ROUTE) {
             ErrorReportsScreen(onBack = { navController.popBackStack() })
         }
-        composable(HISTORY_ROUTE) {
+        page(HISTORY_ROUTE) {
             ViewHistoryScreen(
                 onBack = { navController.popBackStack() },
                 onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
             )
         }
+        // 下载记录（云端下载历史）：账号页入口，逐次下载日志。
+        // 本地下载任务仍在「书架」tab（LibraryScreen），入口不丢。
+        page(DOWNLOAD_HISTORY_ROUTE) {
+            DownloadHistoryScreen(
+                onBack = { navController.popBackStack() },
+                onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
+            )
+        }
         // 我的评论（账号页入口）：当前用户发过的书评，可删除。
-        composable(MY_COMMENTS_ROUTE) {
+        page(MY_COMMENTS_ROUTE) {
             MyCommentsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenBookComments = { bookId, title ->
@@ -520,7 +696,7 @@ private fun AppNavHost(
             )
         }
         // 用户资料页（评论头像点进来）：ta 的书单 + ta 的评论。
-        composable(
+        page(
             route = "$USER_PROFILE_ROUTE/{${UserProfile_ARG_USER_ID}}/{${UserProfile_ARG_USER_HASH}}/{${UserProfile_ARG_USER_NAME}}/{${UserProfile_ARG_USER_AVATAR}}",
             arguments = listOf(
                 navArgument(UserProfile_ARG_USER_ID) { type = NavType.StringType },
@@ -541,7 +717,7 @@ private fun AppNavHost(
                 },
             )
         }
-        composable(
+        page(
             route = "$SIMILAR_ROUTE/{${SimilarViewModel.ARG_ID}}/{${SimilarViewModel.ARG_HASH}}/{${SimilarViewModel.ARG_TITLE}}",
             arguments = listOf(
                 navArgument(SimilarViewModel.ARG_ID) { type = NavType.StringType },
@@ -555,7 +731,7 @@ private fun AppNavHost(
             )
         }
         // 评论页
-        composable(
+        page(
             route = "$COMMENTS_ROUTE/{${CommentsViewModel.ARG_ID}}/{${CommentsViewModel.ARG_TITLE}}",
             arguments = listOf(
                 navArgument(CommentsViewModel.ARG_ID) { type = NavType.StringType },
@@ -572,7 +748,7 @@ private fun AppNavHost(
             )
         }
         // 作者聚合页
-        composable(
+        page(
             route = "$AUTHOR_ROUTE/{${AuthorViewModel.ARG_AUTHOR}}",
             arguments = listOf(
                 navArgument(AuthorViewModel.ARG_AUTHOR) { type = NavType.StringType },
@@ -587,7 +763,7 @@ private fun AppNavHost(
             )
         }
         // 在线阅读器
-        composable(
+        page(
             route = "$READER_ROUTE/{${io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_URL}}/{${io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_TITLE}}",
             arguments = listOf(
                 navArgument(io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_URL) { type = NavType.StringType },
@@ -597,7 +773,7 @@ private fun AppNavHost(
             ReaderScreen(onBack = { navController.popBackStack() })
         }
         // 关联书单落地页（解析书页 HTML 的 .related-booklists-block）
-        composable(
+        page(
             route = "$RELATED_BOOKLISTS_ROUTE/{${RelatedBooklistsViewModel.ARG_HREF}}",
             arguments = listOf(
                 navArgument(RelatedBooklistsViewModel.ARG_HREF) { type = NavType.StringType },
@@ -609,7 +785,7 @@ private fun AppNavHost(
             )
         }
         // 书单详情（第 1 页 HTML + 后续页 papi；mine=true 时可移除书）
-        composable(
+        page(
             route = "$BOOKLIST_DETAIL_ROUTE/{${BooklistDetailViewModel.ARG_ID}}/{${BooklistDetailViewModel.ARG_URL}}/{${BooklistDetailViewModel.ARG_TITLE}}?${BooklistDetailViewModel.ARG_MINE}={${BooklistDetailViewModel.ARG_MINE}}",
             arguments = listOf(
                 navArgument(BooklistDetailViewModel.ARG_ID) { type = NavType.StringType },
@@ -627,7 +803,7 @@ private fun AppNavHost(
                 onBookClick = { id, hash, title -> openDetail(id, hash, title) },
             )
         }
-        composable(
+        page(
             route = "$DETAIL_ROUTE/{${DetailViewModel.ARG_ID}}/{${DetailViewModel.ARG_HASH}}?${DetailViewModel.ARG_TITLE}={${DetailViewModel.ARG_TITLE}}",
             arguments = listOf(
                 navArgument(DetailViewModel.ARG_ID) { type = NavType.StringType },
@@ -644,6 +820,7 @@ private fun AppNavHost(
                 onOpenSimilar = { bookId, hash, title ->
                     navController.navigate("$SIMILAR_ROUTE/$bookId/${Uri.encode(hash)}/${Uri.encode(title)}")
                 },
+                onOpenBookDetail = { bookId, hash, title -> openDetail(bookId, hash, title) },
                 onOpenComments = { bookId, title ->
                     navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title.ifBlank { "-" })}")
                 },
@@ -667,6 +844,64 @@ private fun AppNavHost(
     }
 }
 
+/**
+ * NavHost 目的地包装：页面容器统一铺背景色（转场淡入淡出时
+ * 不露窗口底色）。其余参数透传，路由、参数与转场不变。
+ */
+private fun NavGraphBuilder.page(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    enterTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition?)? = null,
+    exitTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition?)? = null,
+    content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
+) {
+    composable(
+        route = route,
+        arguments = arguments,
+        enterTransition = enterTransition,
+        exitTransition = exitTransition,
+    ) { entry ->
+        // 预测性返回圆角：仅当本页正在退出时，按 AnimatedContent
+        // transition 的进度（手势 seek 驱动，与 popExit 缩放同
+        // spec）给容器加 0→28dp 圆角裁剪，圆角外露出下层上一页。
+        // 静止/进入时不挂 graphicsLayer，绝不常驻裁剪——固定
+        // 28dp 与真机屏幕圆角不适配，静止四角露白边（真机
+        // 2026-12-18）。进度只在 graphicsLayer 绘制阶段读取，
+        // 手势中不触发整页重组；不另设 PredictiveBackHandler，
+        // 避免与 NavHost 内部 seekable 转场双重驱动。
+        val exitProgress = transition.animateFloat(
+            transitionSpec = {
+                tween(
+                    durationMillis = AppMotion.Navigation.Pop,
+                    easing = AppMotion.StandardEasing,
+                )
+            },
+            label = "pageExitProgress",
+        ) { state -> if (state == EnterExitState.PostExit) 1f else 0f }
+        val isExiting = transition.targetState == EnterExitState.PostExit
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (isExiting) {
+                        Modifier.graphicsLayer {
+                            val progress = exitProgress.value
+                            if (progress > 0f) {
+                                shape = RoundedCornerShape((28f * progress).dp)
+                                clip = true
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            content(entry)
+        }
+    }
+}
+
 /** 网络诊断页路由（设置页入口）。 */
 const val DIAGNOSTICS_ROUTE: String = "diagnostics"
 /** 错误报告页路由（设置页入口）。 */
@@ -677,6 +912,8 @@ const val FAVORITE_BOOKS_ROUTE: String = "favorite_books"
 const val DETAIL_ROUTE: String = "book"
 /** 浏览历史页路由。 */
 const val HISTORY_ROUTE: String = "history"
+/** 下载记录（云端下载历史）页路由（账号页入口）。 */
+const val DOWNLOAD_HISTORY_ROUTE: String = "download_history"
 /** 相似书籍页路由前缀：similar/{id}/{hash}/{title}。 */
 const val SIMILAR_ROUTE: String = "similar"
 /** 带初始查询词的搜索路由前缀。 */

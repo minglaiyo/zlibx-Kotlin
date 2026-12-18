@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="zlibx_window_background">#FFFBFE</color>
+    <!-- 启动窗口底色与默认暖米白页面背景一致（ZlibxTheme #FAF3E0）；
+         运行期由 MainActivity 同步为当前主题背景。 -->
+    <color name="zlibx_window_background">#FAF3E0</color>
     <color name="zlibx_launcher_background">#1F6F5C</color>
     <!-- Flutter 原版启动图标背景色。 -->
     <color name="ic_launcher_background">#FFEBCC</color>

@@ -59,12 +59,13 @@ import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.auth.SessionSnapshot
 import io.github.minglaiyo.zlibx.core.designsystem.AppRadius
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
+import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
 import io.github.minglaiyo.zlibx.core.designsystem.components.ConfirmDialog
 
 /**
  * 账号页（对齐 Flutter 原版 AccountScreen）：已登录时是资料卡
  * （头像 / 昵称 / 邮箱 / 今日剩余下载）+ 功能入口卡（我的图书馆 /
- * 我的书单 / 浏览历史 / 下载书架）+ 底部退出登录；未登录时直接给出
+ * 我的书单 / 浏览历史 / 下载记录）+ 底部退出登录；未登录时直接给出
  * 登录表单（密码登录 + Cookie 导入）。原设置页的账号区已移到这里。
  */
 @Composable
@@ -123,12 +124,14 @@ private fun NotLoggedInContent(
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var cookieText by rememberSaveable { mutableStateOf("") }
+    // 底部避让悬浮胶囊（Rail 模式为 0）。
+    val floatingNavPadding = LocalFloatingNavBottomPadding.current
 
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = AppSpacing.ScreenHorizontal)
-            .padding(top = 48.dp, bottom = AppSpacing.Huge),
+            .padding(top = 48.dp, bottom = AppSpacing.Huge + floatingNavPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(AppSpacing.Md),
     ) {
@@ -271,13 +274,15 @@ private fun LoggedInContent(
     onLogout: () -> Unit,
 ) {
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
+    // 底部避让悬浮胶囊（Rail 模式为 0）。
+    val floatingNavPadding = LocalFloatingNavBottomPadding.current
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = AppSpacing.ScreenHorizontal)
-            .padding(top = AppSpacing.Lg, bottom = AppSpacing.XxL),
+            .padding(top = AppSpacing.Lg, bottom = AppSpacing.XxL + floatingNavPadding),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
     ) {
         ProfileHeroCard(session = session, busy = busy)

@@ -57,11 +57,15 @@ object AppMotion {
         const val EmptyEnter = 350
     }
 
-    /** 页面转场专用时长。 */
+    /**
+     * 页面转场专用时长：前进/顶层纯淡入淡出 150ms；返回为纯缩放
+     * 120ms（预测性返回手势 seek 本转场，松手后只补剩余进度，
+     * 时长越短拖尾越少；非手势返回也更快落定）。
+     */
     object Navigation {
-        const val Forward = 250
-        const val Pop = 250
-        const val TopLevel = 200
+        const val Forward = 150
+        const val Pop = 120
+        const val TopLevel = 150
     }
 
     /** 列表与封面。 */

@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
@@ -32,29 +35,39 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExpandedFullScreenContainedSearchBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SearchBar
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberContainedSearchBarState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,12 +90,15 @@ import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import io.github.minglaiyo.zlibx.feature.search.ui.SearchStatus
 import io.github.minglaiyo.zlibx.feature.search.ui.SearchUiState
 import io.github.minglaiyo.zlibx.feature.search.ui.SearchViewModel
+import kotlinx.coroutines.launch
 
 /**
  * 搜索页（设计文档 §3.3 / §5.5）：从首页搜索胶囊点按进入的二级页。
- * 搜索框 + 三源单选 + 状态驱动的结果区。
- * 首次加载用骨架；搜索框获得焦点只做轻微容器色变化；结果刷新保留
- * 稳定 key 的列表项，用 animateItem 而非逐项入场动画。
+ * 折叠态搜索胶囊 + 三源单选 + 状态驱动的结果区；点按胶囊全屏展开
+ * （material3 1.5 的 ExpandedFullScreenContainedSearchBar，展开层内
+ * 同样是三源单选 + 历史/结果区，输入防抖搜索照常实时刷新）。
+ * 首次加载用骨架；结果刷新保留稳定 key 的列表项，用 animateItem
+ * 而非逐项入场动画。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -113,7 +129,11 @@ fun SearchScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalLayoutApi::class,
+)
 @Composable
 fun SearchContent(
     state: SearchUiState,
@@ -137,6 +157,82 @@ fun SearchContent(
         rememberTopAppBarState(),
     )
     val listState = rememberLazyListState()
+
+    // 全屏展开搜索：折叠胶囊与展开层共用一个 SearchBarState 和同一
+    // inputField（官方 contained 变体，展开动画为内置 spring）。
+    val scope = rememberCoroutineScope()
+    val searchBarState = rememberContainedSearchBarState()
+    val textFieldState = rememberTextFieldState(state.query)
+
+    // TextFieldState <-> ViewModel 的 String query 双向同步。
+    // 输入方向：snapshotFlow 把每次文本变化推给 onQueryChange（防抖在
+    // ViewModel 内，不变）。回写方向只认「外部改动」——初始查询词、
+    // 提交时 trim 等从未由输入框推出过的值；输入的回声（含滞后到达
+    // 的旧值）一律忽略，避免打字途中被旧 query 覆盖。清除/历史点选
+    // 在回调处直接改 textFieldState，不依赖回写。
+    val pushedQueries = remember { mutableSetOf(state.query) }
+    val currentOnQueryChange by rememberUpdatedState(onQueryChange)
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { text ->
+            if (pushedQueries.size > 256) {
+                pushedQueries.clear()
+            }
+            pushedQueries += text
+            currentOnQueryChange(text)
+        }
+    }
+    LaunchedEffect(state.query) {
+        if (state.query !in pushedQueries) {
+            pushedQueries += state.query
+            if (textFieldState.text.toString() != state.query) {
+                textFieldState.setTextAndPlaceCursorAtEnd(state.query)
+            }
+        }
+    }
+
+    val collapseSearch: () -> Unit = {
+        scope.launch { searchBarState.animateToCollapsed() }
+    }
+    val inputField: @Composable () -> Unit = {
+        SearchBarDefaults.InputField(
+            textFieldState = textFieldState,
+            searchBarState = searchBarState,
+            onSearch = {
+                onSubmit()
+                collapseSearch()
+            },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.search_hint),
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            },
+            leadingIcon = {
+                if (searchBarState.currentValue == SearchBarValue.Expanded) {
+                    IconButton(onClick = collapseSearch) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    }
+                } else {
+                    Icon(Icons.Default.Search, contentDescription = null)
+                }
+            },
+            trailingIcon = {
+                if (textFieldState.text.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            textFieldState.clearText()
+                            onClearQuery()
+                        },
+                    ) {
+                        Icon(
+                            Icons.Default.Clear,
+                            contentDescription = stringResource(R.string.search_clear_query),
+                        )
+                    }
+                }
+            },
+        )
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -164,80 +260,96 @@ fun SearchContent(
                         .padding(horizontal = AppSpacing.ScreenHorizontal)
                         .animateItem(),
                 ) {
-                    SearchInputRow(
-                        query = state.query,
-                        onQueryChange = onQueryChange,
-                        onSubmit = onSubmit,
-                        onClearQuery = onClearQuery,
-                        filterCount = state.filters.activeCount,
-                        filtersEnabled = state.source == SearchSource.ZLIBRARY,
-                        onOpenFilters = { showFilterSheet = true },
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SearchBar(
+                            state = searchBarState,
+                            inputField = inputField,
+                            modifier = Modifier.weight(1f),
+                            colors = SearchBarDefaults.containedColors(state = searchBarState),
+                        )
+                        FilterButton(
+                            filterCount = state.filters.activeCount,
+                            filtersEnabled = state.source == SearchSource.ZLIBRARY,
+                            onOpenFilters = { showFilterSheet = true },
+                        )
+                    }
                     Spacer(Modifier.height(AppSpacing.Md))
                     SourceSelector(selected = state.source, onSelect = onSourceChange)
                 }
             }
 
-            when (val status = state.status) {
-                SearchStatus.Idle -> item(key = "recent") {
-                    Column(Modifier.animateItem()) {
-                        RecentSearches(
-                            state = state,
-                            onHistorySearch = onHistorySearch,
-                            onDeleteHistory = onDeleteHistory,
-                            onClearHistory = onClearHistory,
-                        )
-                    }
-                }
+            searchStatusItems(
+                state = state,
+                onHistorySearch = { keyword ->
+                    textFieldState.setTextAndPlaceCursorAtEnd(keyword)
+                    onHistorySearch(keyword)
+                },
+                onDeleteHistory = onDeleteHistory,
+                onClearHistory = onClearHistory,
+                onLoadMore = onLoadMore,
+                onRetry = onRetry,
+                onBookClick = onBookClick,
+            )
+        }
+    }
 
-                SearchStatus.Loading -> item(key = "loading") {
-                    Column(Modifier.animateItem()) {
-                        LoadingState(rows = 5)
+    // 全屏展开层（独立 dialog 窗口，覆盖整屏）：顶部同一 inputField，
+    // 下方三源单选 + 筛选，再下是与折叠态共用的历史/结果区。
+    // 历史点选/点书/开筛选都先收起展开层，回到折叠态页面继续。
+    ExpandedFullScreenContainedSearchBar(
+        state = searchBarState,
+        inputField = inputField,
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.ScreenHorizontal, vertical = AppSpacing.Sm),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SourceSelector(
+                selected = state.source,
+                onSelect = onSourceChange,
+                modifier = Modifier.weight(1f),
+            )
+            FilterButton(
+                filterCount = state.filters.activeCount,
+                filtersEnabled = state.source == SearchSource.ZLIBRARY,
+                onOpenFilters = {
+                    // 先等展开层收起再弹筛选 sheet，避免两个 dialog 叠放。
+                    scope.launch {
+                        searchBarState.animateToCollapsed()
+                        showFilterSheet = true
                     }
-                }
-
-                is SearchStatus.Success -> {
-                    if (status.books.isEmpty()) {
-                        item(key = "empty") {
-                            Column(Modifier.animateItem()) {
-                                EmptyState(
-                                    title = stringResource(R.string.search_no_results),
-                                    icon = Icons.Default.Search,
-                                )
-                            }
-                        }
-                    } else {
-                        items(
-                            items = status.books,
-                            key = { book -> "${book.source.name}-${book.id}" },
-                        ) { book ->
-                            BookListRow(
-                                title = book.title,
-                                author = book.author,
-                                metaLine = book.metaLine,
-                                coverUrl = book.coverUrl,
-                                extension = book.format,
-                                onClick = { onBookClick(book) },
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
-                        item(key = "load-more") {
-                            LoadMoreRow(
-                                isLoadingMore = state.isLoadingMore,
-                                hasMore = status.hasMore,
-                                onLoadMore = onLoadMore,
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
-                    }
-                }
-
-                is SearchStatus.Error -> item(key = "error") {
-                    Column(Modifier.animateItem()) {
-                        SearchError(error = status.error, onRetry = onRetry)
-                    }
-                }
-            }
+                },
+            )
+        }
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
+        ) {
+            searchStatusItems(
+                state = state,
+                onHistorySearch = { keyword ->
+                    textFieldState.setTextAndPlaceCursorAtEnd(keyword)
+                    onHistorySearch(keyword)
+                    collapseSearch()
+                },
+                onDeleteHistory = onDeleteHistory,
+                onClearHistory = onClearHistory,
+                onLoadMore = onLoadMore,
+                onRetry = onRetry,
+                onBookClick = { book ->
+                    collapseSearch()
+                    onBookClick(book)
+                },
+            )
         }
     }
 
@@ -254,56 +366,107 @@ fun SearchContent(
     }
 }
 
-@Composable
-private fun SearchInputRow(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onClearQuery: () -> Unit,
-    filterCount: Int,
-    filtersEnabled: Boolean,
-    onOpenFilters: () -> Unit,
+/**
+ * 状态驱动的历史/结果区，折叠态列表与全屏展开层共用同一份 items，
+ * 保证两处状态、key 与 animateItem 行为一致。
+ */
+private fun LazyListScope.searchStatusItems(
+    state: SearchUiState,
+    onHistorySearch: (String) -> Unit,
+    onDeleteHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
+    onBookClick: (SearchBook) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        androidx.compose.material3.OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f),
-            placeholder = { Text(stringResource(R.string.search_hint)) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = onClearQuery) {
-                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear_query))
+    when (val status = state.status) {
+        SearchStatus.Idle -> item(key = "recent") {
+            Column(Modifier.animateItem()) {
+                RecentSearches(
+                    state = state,
+                    onHistorySearch = onHistorySearch,
+                    onDeleteHistory = onDeleteHistory,
+                    onClearHistory = onClearHistory,
+                )
+            }
+        }
+
+        SearchStatus.Loading -> item(key = "loading") {
+            Column(Modifier.animateItem()) {
+                LoadingState(rows = 5)
+            }
+        }
+
+        is SearchStatus.Success -> {
+            if (status.books.isEmpty()) {
+                item(key = "empty") {
+                    Column(Modifier.animateItem()) {
+                        EmptyState(
+                            title = stringResource(R.string.search_no_results),
+                            icon = Icons.Default.Search,
+                        )
                     }
                 }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(AppRadius.ExtraLarge),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-        )
-        BadgedBox(
-            badge = {
-                if (filterCount > 0) {
-                    Badge { Text(filterCount.toString()) }
+            } else {
+                items(
+                    items = status.books,
+                    key = { book -> "${book.source.name}-${book.id}" },
+                ) { book ->
+                    BookListRow(
+                        title = book.title,
+                        author = book.author,
+                        metaLine = book.metaLine,
+                        coverUrl = book.coverUrl,
+                        extension = book.format,
+                        onClick = { onBookClick(book) },
+                        modifier = Modifier.animateItem(),
+                    )
                 }
-            },
-        ) {
-            IconButton(onClick = onOpenFilters, enabled = filtersEnabled) {
-                Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.search_filter_open))
+                item(key = "load-more") {
+                    LoadMoreRow(
+                        isLoadingMore = state.isLoadingMore,
+                        hasMore = status.hasMore,
+                        onLoadMore = onLoadMore,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        }
+
+        is SearchStatus.Error -> item(key = "error") {
+            Column(Modifier.animateItem()) {
+                SearchError(error = status.error, onRetry = onRetry)
             }
         }
     }
 }
 
 @Composable
-private fun SourceSelector(selected: SearchSource, onSelect: (SearchSource) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+private fun FilterButton(
+    filterCount: Int,
+    filtersEnabled: Boolean,
+    onOpenFilters: () -> Unit,
+) {
+    BadgedBox(
+        badge = {
+            if (filterCount > 0) {
+                Badge { Text(filterCount.toString()) }
+            }
+        },
+    ) {
+        IconButton(onClick = onOpenFilters, enabled = filtersEnabled) {
+            Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.search_filter_open))
+        }
+    }
+}
+
+@Composable
+private fun SourceSelector(
+    selected: SearchSource,
+    onSelect: (SearchSource) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
         SearchSource.entries.forEachIndexed { index, source ->
             SegmentedButton(
                 selected = selected == source,

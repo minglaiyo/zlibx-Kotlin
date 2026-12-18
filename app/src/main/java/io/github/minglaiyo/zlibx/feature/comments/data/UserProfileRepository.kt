@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.comments.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.HtmlText
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistCard
@@ -78,7 +79,7 @@ class UserProfileRepository @Inject constructor(
         return BooklistCard(
             id = idAttr,
             name = name,
-            description = el.attr("description").trim(),
+            description = HtmlText.toPlainText(el.attr("description")).orEmpty(),
             author = el.attr("author").trim().ifEmpty { el.attr("authorprofile").trim() },
             authorProfile = el.attr("authorprofile").trim(),
             count = el.attr("quantity").trim().toIntOrNull(),
