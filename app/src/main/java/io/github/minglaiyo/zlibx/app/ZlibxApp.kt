@@ -49,12 +49,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,8 +78,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.window.layout.WindowMetricsCalculator
-import io.github.minglaiyo.zlibx.core.datastore.PageTransitionStyle
-import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppSizes
 import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
 import io.github.minglaiyo.zlibx.core.ui.LocalSharedCoverClickState
@@ -133,14 +129,11 @@ import kotlinx.coroutines.launch
  * - 导航仅在一级目的地显示，详情页/阅读器等二级页面自动隐藏；
  * - 顶层切换不重置各页面滚动与搜索状态（saveState/restoreState）；
  * - 内容按可用宽度限制最大宽度，避免大屏无限拉宽；
- * - 转场策略封装在 [AppTransitions]，不绑定实验 API。
+ * - 转场（安卓原生 MD3 风格，只有一套）封装在 [AppTransitions]，不绑定实验 API。
  */
 @Composable
-fun ZlibxApp(transitionStyle: PageTransitionStyle = PageTransitionStyle.Default) {
+fun ZlibxApp() {
     val navController = rememberNavController()
-    // 转场风格来自设置（DataStore）。转场 lambda 在每次导航开始时执行，
-    // 用 rememberUpdatedState 保证切换设置后下一次转场立刻生效。
-    val currentTransitionStyle = rememberUpdatedState(transitionStyle)
     val sharedCoverClickState = remember { SharedCoverClickState() }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -155,7 +148,6 @@ fun ZlibxApp(transitionStyle: PageTransitionStyle = PageTransitionStyle.Default)
         }
     }
 
-    val topLevelRoutes = TopLevelDestination.entries.map { it.route }.toSet()
     val showNavigation = currentDestination?.hierarchy?.any { it.route in topLevelRoutes } == true
 
     val openDetail: (String, String, String?) -> Unit = { id, hash, title ->
@@ -242,11 +234,14 @@ fun ZlibxApp(transitionStyle: PageTransitionStyle = PageTransitionStyle.Default)
                                     navController = navController,
                                     modifier = Modifier
                                         .widthIn(max = AppSizes.ContentMaxWidth)
-                                        .padding(innerPadding),
+                                        .padding(innerPadding)
+                                        // 到达的页面从 110% 落回原尺寸，转场前几帧会比自己的
+                                        // 位置略大：按导航区域边界裁掉溢出，免得画到状态栏
+                                        // 和底部胶囊下面。
+                                        .clipToBounds(),
                                     openDetail = openDetail,
                                     openBooklist = openBooklist,
                                     openBooklistCard = openBooklistCard,
-                                    transitionStyle = { currentTransitionStyle.value },
                                 )
                             }
                         }
@@ -532,8 +527,9 @@ private fun AppNavigationRail(
 }
 
 /**
- * 导航图。所有二级页面统一使用前进/返回转场；四个顶层目的地使用轻量
- * 淡入淡出，避免让底部导航看起来像浏览历史栈。
+ * 导航图。二级页面的前进、返回、返回手势是同一条时间轴，全部走 NavHost 级
+ * 转场；四个顶层目的地只在彼此切换时用 MD3 fade through（见 [page]），
+ * 避免让底部导航看起来像浏览历史栈。
  */
 @Composable
 private fun AppNavHost(
@@ -542,369 +538,380 @@ private fun AppNavHost(
     openDetail: (String, String, String?) -> Unit,
     openBooklist: (RelatedBooklist) -> Unit,
     openBooklistCard: (BooklistCard, Boolean) -> Unit,
-    transitionStyle: () -> PageTransitionStyle = { PageTransitionStyle.Default },
 ) {
-    CompositionLocalProvider(LocalNavHostController provides navController) {
     NavHost(
         navController = navController,
         startDestination = TopLevelDestination.SEARCH.route,
         modifier = modifier,
-        enterTransition = { AppTransitions.forwardEnter(transitionStyle()) },
-        exitTransition = { AppTransitions.forwardExit(transitionStyle()) },
-        popEnterTransition = { AppTransitions.popEnter(transitionStyle()) },
-        popExitTransition = { AppTransitions.popExit(transitionStyle()) },
-        // 预测性返回手势必须复用同一套 pop 滑动转场：不传的话
-        // NavHost 会退回默认的 spring 淡入 + 缩放到 0.7，手势预览与
-        // 松手落定两套动画，看起来就是「卡一下突然变样」。
-        predictivePopEnterTransition = { _ -> AppTransitions.popEnter(transitionStyle()) },
-        predictivePopExitTransition = { _ -> AppTransitions.popExit(transitionStyle()) },
+        enterTransition = { AppTransitions.enter() },
+        exitTransition = { AppTransitions.exit() },
+        // 返回键 / 页面左上角返回与前进同一条时间轴（NavHost 的 pop 参数默认
+        // 就等于 enter / exit，这里写明以免依赖默认值）；顶层页的转场 lambda
+        // 在非底部导航切换时返回 null，也落到这里。
+        popEnterTransition = { AppTransitions.enter() },
+        popExitTransition = { AppTransitions.exit() },
+        // 返回手势也走同一条时间轴：NavHost 按手势进度对这组转场 seek，
+        // 不传的话会退回它自带的「缩到 0.7」默认值，和松手后的落定不是一套。
+        predictivePopEnterTransition = { _ -> AppTransitions.enter() },
+        predictivePopExitTransition = { _ -> AppTransitions.exit() },
     ) {
-        // 首页（发现 / 推荐页）：搜索胶囊 + HOT/NEW 快捷入口 + 随机
-        // 推荐流，布局逻辑对齐 Flutter 原版 HomeTab。
-        page(
-            route = TopLevelDestination.SEARCH.route,
-            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
-            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
-        ) {
-            HomeScreen(
-                onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) },
-                onOpenFeed = { navController.navigate("$FEED_ROUTE/${it.routeKey}") },
-                onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
-            )
-        }
-        // 搜索页（发现页搜索胶囊点按进入的二级页）。
-        page(SEARCH_PAGE_ROUTE) {
-            SearchScreen(
-                onBack = { navController.popBackStack() },
-                onOpenCategories = { navController.navigate(CATEGORIES_DIRECTORY_ROUTE) },
-                onBookClick = { book ->
-                    val hash = book.hash ?: return@SearchScreen
-                    val id = book.id.ifBlank { return@SearchScreen }
-                    openDetail(id, hash, book.title)
-                },
-            )
-        }
-        // 带初始查询词的搜索（详情页作者/出版社/分类点击）。
-        // 可选 `f` 参数：SearchFilters.toRouteParam 编码的过滤器（标签点击跳转）。
-        page(
-            route = "$SEARCH_QUERY_ROUTE/{${SearchViewModel.ARG_INITIAL_QUERY}}?f={${SearchViewModel.ARG_FILTERS}}",
-            arguments = listOf(
-                navArgument(SearchViewModel.ARG_INITIAL_QUERY) { type = NavType.StringType },
-                navArgument(SearchViewModel.ARG_FILTERS) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-            ),
-        ) {
-            SearchScreen(
-                onBack = { navController.popBackStack() },
-                onOpenCategories = { navController.navigate(CATEGORIES_DIRECTORY_ROUTE) },
-                onBookClick = { book ->
-                    val hash = book.hash ?: return@SearchScreen
-                    val id = book.id.ifBlank { return@SearchScreen }
-                    openDetail(id, hash, book.title)
-                },
-            )
-        }
-        // 分类目录（站点 /categories 树形浏览）。
-        page(CATEGORIES_DIRECTORY_ROUTE) {
-            CategoriesDirectoryScreen(
-                onBack = { navController.popBackStack() },
-                onOpenCategory = { categoryId, name ->
-                    navController.navigate("$CATEGORY_BOOKS_ROUTE/$categoryId/${Uri.encode(name)}")
-                },
-            )
-        }
-        // 分类浏览页：一个分类下的书（HTML 分页路由）。
-        page(
-            route = "$CATEGORY_BOOKS_ROUTE/{${CategoryBooks_ARG_ID}}/{${CategoryBooks_ARG_NAME}}",
-            arguments = listOf(
-                navArgument(CategoryBooks_ARG_ID) { type = NavType.StringType },
-                navArgument(CategoryBooks_ARG_NAME) { type = NavType.StringType },
-            ),
-        ) {
-            CategoryBooksScreen(
-                onBack = { navController.popBackStack() },
-                onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
-            )
-        }
-        // 信息流页：热门 / 最新上架 / 随机推送（type 是路由参数）。
-        page(
-            route = "$FEED_ROUTE/{${FeedViewModel.ARG_TYPE}}",
-            arguments = listOf(
-                navArgument(FeedViewModel_ARG_TYPE) { type = NavType.StringType },
-            ),
-        ) {
-            FeedScreen(
-                onBack = { navController.popBackStack() },
-                onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
-            )
-        }
-        page(
-            route = TopLevelDestination.LIBRARY.route,
-            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
-            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
-        ) { LibraryScreen(onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) }) }
-        // 账号页（原「收藏」tab）：资料卡 + 我的图书馆/书单/历史/下载入口。
-        page(
-            route = TopLevelDestination.ACCOUNT.route,
-            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
-            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
-        ) {
-            AccountScreen(
-                onOpenFavorites = { navController.navigate(FAVORITE_BOOKS_ROUTE) },
-                onOpenBooklists = { navController.navigate(MY_BOOKLISTS_ROUTE) },
-                onOpenHistory = { navController.navigate(HISTORY_ROUTE) },
-                onOpenMyComments = { navController.navigate(MY_COMMENTS_ROUTE) },
-                onOpenDownloads = { navController.navigate(DOWNLOAD_HISTORY_ROUTE) },
-            )
-        }
-        // 我的图书馆（收藏书架）：账号页进入的二级页。
-        page(FAVORITE_BOOKS_ROUTE) {
-            FavoritesScreen(
-                onBack = { navController.popBackStack() },
-                onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
-            )
-        }
-        // 我的书单（我的 / 收藏 / 发现 三个分区）
-        page(MY_BOOKLISTS_ROUTE) {
-            MyBooklistsScreen(
-                onBack = { navController.popBackStack() },
-                onOpenBooklist = openBooklistCard,
-            )
-        }
-        page(
-            route = TopLevelDestination.SETTINGS.route,
-            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
-            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
-        ) {
-            SettingsScreen(
-                onOpenLines = { navController.navigate(LINES_ROUTE) },
-                onOpenDiagnostics = { navController.navigate(DIAGNOSTICS_ROUTE) },
-                onOpenErrorReports = { navController.navigate(ERROR_REPORTS_ROUTE) },
-            )
-        }
-        page(LINES_ROUTE) {
-            LinesScreen(onBack = { navController.popBackStack() })
-        }
-        page(DIAGNOSTICS_ROUTE) {
-            DiagnosticsScreen(onBack = { navController.popBackStack() })
-        }
-        page(ERROR_REPORTS_ROUTE) {
-            ErrorReportsScreen(onBack = { navController.popBackStack() })
-        }
-        page(HISTORY_ROUTE) {
-            ViewHistoryScreen(
-                onBack = { navController.popBackStack() },
-                onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
-            )
-        }
-        // 下载记录（云端下载历史）：账号页入口，逐次下载日志。
-        // 本地下载任务仍在「书架」tab（LibraryScreen），入口不丢。
-        page(DOWNLOAD_HISTORY_ROUTE) {
-            DownloadHistoryScreen(
-                onBack = { navController.popBackStack() },
-                onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
-            )
-        }
-        // 我的评论（账号页入口）：当前用户发过的书评，可删除。
-        page(MY_COMMENTS_ROUTE) {
-            MyCommentsScreen(
-                onBack = { navController.popBackStack() },
-                onOpenBookComments = { bookId, title ->
-                    navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title.ifBlank { "-" })}")
-                },
-            )
-        }
-        // 用户资料页（评论头像点进来）：ta 的书单 + ta 的评论。
-        page(
-            route = "$USER_PROFILE_ROUTE/{${UserProfile_ARG_USER_ID}}/{${UserProfile_ARG_USER_HASH}}/{${UserProfile_ARG_USER_NAME}}/{${UserProfile_ARG_USER_AVATAR}}",
-            arguments = listOf(
-                navArgument(UserProfile_ARG_USER_ID) { type = NavType.StringType },
-                navArgument(UserProfile_ARG_USER_HASH) { type = NavType.StringType },
-                navArgument(UserProfile_ARG_USER_NAME) { type = NavType.StringType },
-                navArgument(UserProfile_ARG_USER_AVATAR) { type = NavType.StringType },
-            ),
-        ) {
-            UserProfileScreen(
-                onBack = { navController.popBackStack() },
-                onOpenBookComments = { bookId, title ->
-                    navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title.ifBlank { "-" })}")
-                },
-                onOpenBooklist = { url, id, name ->
-                    navController.navigate(
-                        "$BOOKLIST_DETAIL_ROUTE/$id/${Uri.encode(url)}/${Uri.encode(name.ifBlank { "-" })}",
-                    )
-                },
-            )
-        }
-        page(
-            route = "$SIMILAR_ROUTE/{${SimilarViewModel.ARG_ID}}/{${SimilarViewModel.ARG_HASH}}/{${SimilarViewModel.ARG_TITLE}}",
-            arguments = listOf(
-                navArgument(SimilarViewModel.ARG_ID) { type = NavType.StringType },
-                navArgument(SimilarViewModel.ARG_HASH) { type = NavType.StringType },
-                navArgument(SimilarViewModel.ARG_TITLE) { type = NavType.StringType },
-            ),
-        ) {
-            SimilarScreen(
-                onBack = { navController.popBackStack() },
-                onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
-            )
-        }
-        // 评论页
-        page(
-            route = "$COMMENTS_ROUTE/{${CommentsViewModel.ARG_ID}}/{${CommentsViewModel.ARG_TITLE}}",
-            arguments = listOf(
-                navArgument(CommentsViewModel.ARG_ID) { type = NavType.StringType },
-                navArgument(CommentsViewModel.ARG_TITLE) { type = NavType.StringType },
-            ),
-        ) {
-            CommentsScreen(
-                onBack = { navController.popBackStack() },
-                onOpenProfile = { userId, userHash, userName, avatarUrl ->
-                    navController.navigate(
-                        "$USER_PROFILE_ROUTE/$userId/${Uri.encode(userHash)}/${Uri.encode(userName.ifBlank { "-" })}/${Uri.encode(avatarUrl)}",
-                    )
-                },
-            )
-        }
-        // 作者聚合页
-        page(
-            route = "$AUTHOR_ROUTE/{${AuthorViewModel.ARG_AUTHOR}}",
-            arguments = listOf(
-                navArgument(AuthorViewModel.ARG_AUTHOR) { type = NavType.StringType },
-            ),
-        ) {
-            AuthorScreen(
-                onBack = { navController.popBackStack() },
-                onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
-                onSearchAuthor = { author ->
-                    navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(author)}")
-                },
-            )
-        }
-        // 在线阅读器
-        page(
-            route = "$READER_ROUTE/{${io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_URL}}/{${io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_TITLE}}",
-            arguments = listOf(
-                navArgument(io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_URL) { type = NavType.StringType },
-                navArgument(io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_TITLE) { type = NavType.StringType },
-            ),
-        ) {
-            ReaderScreen(onBack = { navController.popBackStack() })
-        }
-        // 关联书单落地页（解析书页 HTML 的 .related-booklists-block）
-        page(
-            route = "$RELATED_BOOKLISTS_ROUTE/{${RelatedBooklistsViewModel.ARG_HREF}}",
-            arguments = listOf(
-                navArgument(RelatedBooklistsViewModel.ARG_HREF) { type = NavType.StringType },
-            ),
-        ) {
-            RelatedBooklistsScreen(
-                onBack = { navController.popBackStack() },
-                onOpenBooklist = openBooklist,
-            )
-        }
-        // 书单详情（第 1 页 HTML + 后续页 papi；mine=true 时可移除书）
-        page(
-            route = "$BOOKLIST_DETAIL_ROUTE/{${BooklistDetailViewModel.ARG_ID}}/{${BooklistDetailViewModel.ARG_URL}}/{${BooklistDetailViewModel.ARG_TITLE}}?${BooklistDetailViewModel.ARG_MINE}={${BooklistDetailViewModel.ARG_MINE}}",
-            arguments = listOf(
-                navArgument(BooklistDetailViewModel.ARG_ID) { type = NavType.StringType },
-                navArgument(BooklistDetailViewModel.ARG_URL) { type = NavType.StringType },
-                navArgument(BooklistDetailViewModel.ARG_TITLE) { type = NavType.StringType },
-                navArgument(BooklistDetailViewModel.ARG_MINE) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-            ),
-        ) {
-            BooklistDetailScreen(
-                onBack = { navController.popBackStack() },
-                onBookClick = { id, hash, title -> openDetail(id, hash, title) },
-            )
-        }
-        page(
-            route = "$DETAIL_ROUTE/{${DetailViewModel.ARG_ID}}/{${DetailViewModel.ARG_HASH}}?${DetailViewModel.ARG_TITLE}={${DetailViewModel.ARG_TITLE}}",
-            arguments = listOf(
-                navArgument(DetailViewModel.ARG_ID) { type = NavType.StringType },
-                navArgument(DetailViewModel.ARG_HASH) { type = NavType.StringType },
-                navArgument(DetailViewModel.ARG_TITLE) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-            ),
-        ) {
-            DetailScreen(
-                onBack = { navController.popBackStack() },
-                onOpenSimilar = { bookId, hash, title ->
-                    navController.navigate("$SIMILAR_ROUTE/$bookId/${Uri.encode(hash)}/${Uri.encode(title)}")
-                },
-                onOpenBookDetail = { bookId, hash, title -> openDetail(bookId, hash, title) },
-                onOpenComments = { bookId, title ->
-                    navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title.ifBlank { "-" })}")
-                },
-                onOpenAuthor = { author ->
-                    navController.navigate("$AUTHOR_ROUTE/${Uri.encode(author)}")
-                },
-                onOpenRelatedBooklists = { href ->
-                    navController.navigate("$RELATED_BOOKLISTS_ROUTE/${Uri.encode(href)}")
-                },
-                onSearchQuery = { query, _ ->
-                    navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(query)}")
-                },
-                onSearchCategory = { category ->
-                    navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(category)}")
-                },
-                onOpenCategory = { categoryId, name ->
-                    navController.navigate("$CATEGORY_BOOKS_ROUTE/$categoryId/${Uri.encode(name)}")
-                },
-                onSearchFilters = { query, filters ->
-                    // 空查询词用空格占位（路径段不能为空），VM 里按空词处理。
-                    val q = Uri.encode(query.ifBlank { " " })
-                    val f = filters?.toRouteParam()
-                    navController.navigate(
-                        "$SEARCH_QUERY_ROUTE/$q" + (f?.let { "?f=${Uri.encode(it)}" } ?: ""),
-                    )
-                },
-                onReadOnline = { url, title ->
-                    navController.navigate("$READER_ROUTE/${Uri.encode(url)}/${Uri.encode(title)}")
-                },
-            )
-        }
+    // 首页（发现 / 推荐页）：搜索胶囊 + HOT/NEW 快捷入口 + 随机
+    // 推荐流，布局逻辑对齐 Flutter 原版 HomeTab。
+    page(
+        route = TopLevelDestination.SEARCH.route,
+        topLevel = true,
+    ) {
+        HomeScreen(
+            onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) },
+            onOpenFeed = { navController.navigate("$FEED_ROUTE/${it.routeKey}") },
+            onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
+        )
+    }
+    // 搜索页（发现页搜索胶囊点按进入的二级页）。
+    page(SEARCH_PAGE_ROUTE) {
+        SearchScreen(
+            onBack = { navController.popBackStack() },
+            onOpenCategories = { navController.navigate(CATEGORIES_DIRECTORY_ROUTE) },
+            onBookClick = { book ->
+                val hash = book.hash ?: return@SearchScreen
+                val id = book.id.ifBlank { return@SearchScreen }
+                openDetail(id, hash, book.title)
+            },
+        )
+    }
+    // 带初始查询词的搜索（详情页作者/出版社/分类点击）。
+    // 可选 `f` 参数：SearchFilters.toRouteParam 编码的过滤器（标签点击跳转）。
+    page(
+        route = "$SEARCH_QUERY_ROUTE/{${SearchViewModel.ARG_INITIAL_QUERY}}?f={${SearchViewModel.ARG_FILTERS}}",
+        arguments = listOf(
+            navArgument(SearchViewModel.ARG_INITIAL_QUERY) { type = NavType.StringType },
+            navArgument(SearchViewModel.ARG_FILTERS) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
+        ),
+    ) {
+        SearchScreen(
+            onBack = { navController.popBackStack() },
+            onOpenCategories = { navController.navigate(CATEGORIES_DIRECTORY_ROUTE) },
+            onBookClick = { book ->
+                val hash = book.hash ?: return@SearchScreen
+                val id = book.id.ifBlank { return@SearchScreen }
+                openDetail(id, hash, book.title)
+            },
+        )
+    }
+    // 分类目录（站点 /categories 树形浏览）。
+    page(CATEGORIES_DIRECTORY_ROUTE) {
+        CategoriesDirectoryScreen(
+            onBack = { navController.popBackStack() },
+            onOpenCategory = { categoryId, name ->
+                navController.navigate("$CATEGORY_BOOKS_ROUTE/$categoryId/${Uri.encode(name)}")
+            },
+        )
+    }
+    // 分类浏览页：一个分类下的书（HTML 分页路由）。
+    page(
+        route = "$CATEGORY_BOOKS_ROUTE/{${CategoryBooks_ARG_ID}}/{${CategoryBooks_ARG_NAME}}",
+        arguments = listOf(
+            navArgument(CategoryBooks_ARG_ID) { type = NavType.StringType },
+            navArgument(CategoryBooks_ARG_NAME) { type = NavType.StringType },
+        ),
+    ) {
+        CategoryBooksScreen(
+            onBack = { navController.popBackStack() },
+            onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
+        )
+    }
+    // 信息流页：热门 / 最新上架 / 随机推送（type 是路由参数）。
+    page(
+        route = "$FEED_ROUTE/{${FeedViewModel.ARG_TYPE}}",
+        arguments = listOf(
+            navArgument(FeedViewModel_ARG_TYPE) { type = NavType.StringType },
+        ),
+    ) {
+        FeedScreen(
+            onBack = { navController.popBackStack() },
+            onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
+        )
+    }
+    page(
+        route = TopLevelDestination.LIBRARY.route,
+        topLevel = true,
+    ) { LibraryScreen(onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) }) }
+    // 账号页（原「收藏」tab）：资料卡 + 我的图书馆/书单/历史/下载入口。
+    page(
+        route = TopLevelDestination.ACCOUNT.route,
+        topLevel = true,
+    ) {
+        AccountScreen(
+            onOpenFavorites = { navController.navigate(FAVORITE_BOOKS_ROUTE) },
+            onOpenBooklists = { navController.navigate(MY_BOOKLISTS_ROUTE) },
+            onOpenHistory = { navController.navigate(HISTORY_ROUTE) },
+            onOpenMyComments = { navController.navigate(MY_COMMENTS_ROUTE) },
+            onOpenDownloads = { navController.navigate(DOWNLOAD_HISTORY_ROUTE) },
+        )
+    }
+    // 我的图书馆（收藏书架）：账号页进入的二级页。
+    page(FAVORITE_BOOKS_ROUTE) {
+        FavoritesScreen(
+            onBack = { navController.popBackStack() },
+            onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
+        )
+    }
+    // 我的书单（我的 / 收藏 / 发现 三个分区）
+    page(MY_BOOKLISTS_ROUTE) {
+        MyBooklistsScreen(
+            onBack = { navController.popBackStack() },
+            onOpenBooklist = openBooklistCard,
+        )
+    }
+    page(
+        route = TopLevelDestination.SETTINGS.route,
+        topLevel = true,
+    ) {
+        SettingsScreen(
+            onOpenLines = { navController.navigate(LINES_ROUTE) },
+            onOpenDiagnostics = { navController.navigate(DIAGNOSTICS_ROUTE) },
+            onOpenErrorReports = { navController.navigate(ERROR_REPORTS_ROUTE) },
+        )
+    }
+    page(LINES_ROUTE) {
+        LinesScreen(onBack = { navController.popBackStack() })
+    }
+    page(DIAGNOSTICS_ROUTE) {
+        DiagnosticsScreen(onBack = { navController.popBackStack() })
+    }
+    page(ERROR_REPORTS_ROUTE) {
+        ErrorReportsScreen(onBack = { navController.popBackStack() })
+    }
+    page(HISTORY_ROUTE) {
+        ViewHistoryScreen(
+            onBack = { navController.popBackStack() },
+            onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
+        )
+    }
+    // 下载记录（云端下载历史）：账号页入口，逐次下载日志。
+    // 本地下载任务仍在「书架」tab（LibraryScreen），入口不丢。
+    page(DOWNLOAD_HISTORY_ROUTE) {
+        DownloadHistoryScreen(
+            onBack = { navController.popBackStack() },
+            onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
+        )
+    }
+    // 我的评论（账号页入口）：当前用户发过的书评，可删除。
+    page(MY_COMMENTS_ROUTE) {
+        MyCommentsScreen(
+            onBack = { navController.popBackStack() },
+            onOpenBookComments = { bookId, title ->
+                navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title.ifBlank { "-" })}")
+            },
+        )
+    }
+    // 用户资料页（评论头像点进来）：ta 的书单 + ta 的评论。
+    page(
+        route = "$USER_PROFILE_ROUTE/{${UserProfile_ARG_USER_ID}}/{${UserProfile_ARG_USER_HASH}}/{${UserProfile_ARG_USER_NAME}}/{${UserProfile_ARG_USER_AVATAR}}",
+        arguments = listOf(
+            navArgument(UserProfile_ARG_USER_ID) { type = NavType.StringType },
+            navArgument(UserProfile_ARG_USER_HASH) { type = NavType.StringType },
+            navArgument(UserProfile_ARG_USER_NAME) { type = NavType.StringType },
+            navArgument(UserProfile_ARG_USER_AVATAR) { type = NavType.StringType },
+        ),
+    ) {
+        UserProfileScreen(
+            onBack = { navController.popBackStack() },
+            onOpenBookComments = { bookId, title ->
+                navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title.ifBlank { "-" })}")
+            },
+            onOpenBooklist = { url, id, name ->
+                navController.navigate(
+                    "$BOOKLIST_DETAIL_ROUTE/$id/${Uri.encode(url)}/${Uri.encode(name.ifBlank { "-" })}",
+                )
+            },
+        )
+    }
+    page(
+        route = "$SIMILAR_ROUTE/{${SimilarViewModel.ARG_ID}}/{${SimilarViewModel.ARG_HASH}}/{${SimilarViewModel.ARG_TITLE}}",
+        arguments = listOf(
+            navArgument(SimilarViewModel.ARG_ID) { type = NavType.StringType },
+            navArgument(SimilarViewModel.ARG_HASH) { type = NavType.StringType },
+            navArgument(SimilarViewModel.ARG_TITLE) { type = NavType.StringType },
+        ),
+    ) {
+        SimilarScreen(
+            onBack = { navController.popBackStack() },
+            onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
+        )
+    }
+    // 评论页
+    page(
+        route = "$COMMENTS_ROUTE/{${CommentsViewModel.ARG_ID}}/{${CommentsViewModel.ARG_TITLE}}",
+        arguments = listOf(
+            navArgument(CommentsViewModel.ARG_ID) { type = NavType.StringType },
+            navArgument(CommentsViewModel.ARG_TITLE) { type = NavType.StringType },
+        ),
+    ) {
+        CommentsScreen(
+            onBack = { navController.popBackStack() },
+            onOpenProfile = { userId, userHash, userName, avatarUrl ->
+                navController.navigate(
+                    "$USER_PROFILE_ROUTE/$userId/${Uri.encode(userHash)}/${Uri.encode(userName.ifBlank { "-" })}/${Uri.encode(avatarUrl)}",
+                )
+            },
+        )
+    }
+    // 作者聚合页
+    page(
+        route = "$AUTHOR_ROUTE/{${AuthorViewModel.ARG_AUTHOR}}",
+        arguments = listOf(
+            navArgument(AuthorViewModel.ARG_AUTHOR) { type = NavType.StringType },
+        ),
+    ) {
+        AuthorScreen(
+            onBack = { navController.popBackStack() },
+            onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
+            onSearchAuthor = { author ->
+                navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(author)}")
+            },
+        )
+    }
+    // 在线阅读器
+    page(
+        route = "$READER_ROUTE/{${io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_URL}}/{${io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_TITLE}}",
+        arguments = listOf(
+            navArgument(io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_URL) { type = NavType.StringType },
+            navArgument(io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_TITLE) { type = NavType.StringType },
+        ),
+    ) {
+        ReaderScreen(onBack = { navController.popBackStack() })
+    }
+    // 关联书单落地页（解析书页 HTML 的 .related-booklists-block）
+    page(
+        route = "$RELATED_BOOKLISTS_ROUTE/{${RelatedBooklistsViewModel.ARG_HREF}}",
+        arguments = listOf(
+            navArgument(RelatedBooklistsViewModel.ARG_HREF) { type = NavType.StringType },
+        ),
+    ) {
+        RelatedBooklistsScreen(
+            onBack = { navController.popBackStack() },
+            onOpenBooklist = openBooklist,
+        )
+    }
+    // 书单详情（第 1 页 HTML + 后续页 papi；mine=true 时可移除书）
+    page(
+        route = "$BOOKLIST_DETAIL_ROUTE/{${BooklistDetailViewModel.ARG_ID}}/{${BooklistDetailViewModel.ARG_URL}}/{${BooklistDetailViewModel.ARG_TITLE}}?${BooklistDetailViewModel.ARG_MINE}={${BooklistDetailViewModel.ARG_MINE}}",
+        arguments = listOf(
+            navArgument(BooklistDetailViewModel.ARG_ID) { type = NavType.StringType },
+            navArgument(BooklistDetailViewModel.ARG_URL) { type = NavType.StringType },
+            navArgument(BooklistDetailViewModel.ARG_TITLE) { type = NavType.StringType },
+            navArgument(BooklistDetailViewModel.ARG_MINE) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
+        ),
+    ) {
+        BooklistDetailScreen(
+            onBack = { navController.popBackStack() },
+            onBookClick = { id, hash, title -> openDetail(id, hash, title) },
+        )
+    }
+    page(
+        route = "$DETAIL_ROUTE/{${DetailViewModel.ARG_ID}}/{${DetailViewModel.ARG_HASH}}?${DetailViewModel.ARG_TITLE}={${DetailViewModel.ARG_TITLE}}",
+        arguments = listOf(
+            navArgument(DetailViewModel.ARG_ID) { type = NavType.StringType },
+            navArgument(DetailViewModel.ARG_HASH) { type = NavType.StringType },
+            navArgument(DetailViewModel.ARG_TITLE) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
+        ),
+    ) {
+        DetailScreen(
+            onBack = { navController.popBackStack() },
+            onOpenSimilar = { bookId, hash, title ->
+                navController.navigate("$SIMILAR_ROUTE/$bookId/${Uri.encode(hash)}/${Uri.encode(title)}")
+            },
+            onOpenBookDetail = { bookId, hash, title -> openDetail(bookId, hash, title) },
+            onOpenComments = { bookId, title ->
+                navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title.ifBlank { "-" })}")
+            },
+            onOpenAuthor = { author ->
+                navController.navigate("$AUTHOR_ROUTE/${Uri.encode(author)}")
+            },
+            onOpenRelatedBooklists = { href ->
+                navController.navigate("$RELATED_BOOKLISTS_ROUTE/${Uri.encode(href)}")
+            },
+            onSearchQuery = { query, _ ->
+                navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(query)}")
+            },
+            onSearchCategory = { category ->
+                navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(category)}")
+            },
+            onOpenCategory = { categoryId, name ->
+                navController.navigate("$CATEGORY_BOOKS_ROUTE/$categoryId/${Uri.encode(name)}")
+            },
+            onSearchFilters = { query, filters ->
+                // 空查询词用空格占位（路径段不能为空），VM 里按空词处理。
+                val q = Uri.encode(query.ifBlank { " " })
+                val f = filters?.toRouteParam()
+                navController.navigate(
+                    "$SEARCH_QUERY_ROUTE/$q" + (f?.let { "?f=${Uri.encode(it)}" } ?: ""),
+                )
+            },
+            onReadOnline = { url, title ->
+                navController.navigate("$READER_ROUTE/${Uri.encode(url)}/${Uri.encode(title)}")
+            },
+        )
     }
     }
 }
 
-/** 当前 NavHostController：仅供页面包装里的压暗遮罩读取返回栈。 */
-private val LocalNavHostController = staticCompositionLocalOf<NavHostController?> { null }
+/** 四个底部导航目的地的路由：转场用它判断是不是「底部导航切换」。 */
+private val topLevelRoutes: Set<String> = TopLevelDestination.entries.map { it.route }.toSet()
 
 /**
- * NavHost 目的地包装：页面容器只统一铺背景色（转场滑动/缩放时不露
- * 窗口底色），不再挂 graphicsLayer、不读转场进度、不做任何圆角裁剪。
+ * NavHost 目的地包装：页面容器只统一铺背景色（转场缩放时缩出原尺寸的
+ * 部分露出同色底，不发白），不挂 graphicsLayer、不读转场进度、不做任何
+ * 圆角裁剪——转场成本全部收拢在 AppTransitions 的 alpha / scale 上。
  *
  * 旧版在这里按返回进度给整页做全屏圆角 clipping，每帧都要离屏裁剪，
- * 是返回卡顿的主要来源；现在转场成本全部收拢在 AppTransitions 的
- * translation/fade/scale 上，页面容器本身零开销。
+ * 是返回卡顿的主要来源；现在页面容器本身零开销。
  *
- * 额外叠一层被覆盖时的压暗遮罩（借鉴 MyGoolApk 下层页 black/10
- * scrim）：只在独立小 composable 里读取返回栈，动画值在绘制阶段读，
- * 不带动页面内容重组，也不影响平移转场。
+ * 转场分两类：
+ * - 二级页面不设目的地级转场，前进 / 返回 / 返回手势全部沿用 NavHost 级
+ *   的同一条时间轴；
+ * - 顶层页面（[topLevel]）只在底部导航切换——对面也是顶层页——时用
+ *   MD3 fade through；对面是二级页（进入详情、从详情返回）就返回 null，
+ *   同样落到 NavHost 级。否则三键导航下点返回键回到首页，和返回手势
+ *   落定的样子对不上。composable 的 pop 参数默认沿用这同一组 lambda。
  */
 private fun NavGraphBuilder.page(
     route: String,
     arguments: List<NamedNavArgument> = emptyList(),
-    enterTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition?)? = null,
-    exitTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition?)? = null,
+    topLevel: Boolean = false,
     content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
 ) {
+    // 入场看离开的那页（initialState），退场看要去的那页（targetState）。
+    val enter: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition?)? =
+        if (topLevel) {
+            { if (initialState.isTopLevelPage()) AppTransitions.topLevelEnter() else null }
+        } else {
+            null
+        }
+    val exit: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition?)? =
+        if (topLevel) {
+            { if (targetState.isTopLevelPage()) AppTransitions.topLevelExit() else null }
+        } else {
+            null
+        }
     composable(
         route = route,
         arguments = arguments,
-        enterTransition = enterTransition,
-        exitTransition = exitTransition,
+        enterTransition = enter,
+        exitTransition = exit,
     ) { entry ->
         Box(
             modifier = Modifier
@@ -912,42 +919,12 @@ private fun NavGraphBuilder.page(
                 .background(MaterialTheme.colorScheme.background),
         ) {
             content(entry)
-            PageCoverScrim(entry)
         }
     }
 }
 
-/**
- * 被覆盖页面上的压暗遮罩：本页仍在返回栈里但不是栈顶时淡入到 10%
- * 黑，返回松手后随转场淡出。返回栈只在自身重组域内收集。
- */
-@Composable
-private fun PageCoverScrim(entry: NavBackStackEntry) {
-    val navController = LocalNavHostController.current ?: return
-    val currentTop by navController.currentBackStackEntryAsState()
-    // 被覆盖的只有栈顶下面那一页（转场期间最多只叠两层）：
-    // 它等于 previousBackStackEntry 且本身不是栈顶时压暗；正在退场的
-    // 栈顶页既不是 previous 也不是 current，保持原样不压暗。
-    val covered = remember(currentTop, entry.id) {
-        currentTop?.id != entry.id && navController.previousBackStackEntry?.id == entry.id
-    }
-    val scrimAlpha = animateFloatAsState(
-        targetValue = if (covered) AppTransitions.COVERED_SCRIM_ALPHA else 0f,
-        animationSpec = androidx.compose.animation.core.tween(
-            durationMillis = AppMotion.Navigation.Pop,
-            easing = AppMotion.PopEasing,
-        ),
-        label = "pageCoverScrim",
-    )
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .drawBehind {
-                val alpha = scrimAlpha.value
-                if (alpha > 0f) drawRect(Color.Black, alpha = alpha)
-            },
-    )
-}
+/** 这条返回栈记录是不是底部导航的四个顶层页面之一。 */
+private fun NavBackStackEntry.isTopLevelPage(): Boolean = destination.route in topLevelRoutes
 
 /** 线路页路由（设置页入口）：测速、按速度自动排序、切换线路、自定义线路。 */
 const val LINES_ROUTE: String = "lines"

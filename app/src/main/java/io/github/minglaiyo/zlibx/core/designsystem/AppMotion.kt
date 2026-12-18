@@ -27,10 +27,16 @@ object AppMotion {
     /** 标准缓动：Material 3 的 emphasized 曲线。 */
     val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
     /**
-     * 返回转场缓动：Material 3 emphasized-decelerate（快起步、慢落定）。
-     * 返回要在首帧就给出明确位移，才不会被首帧组帧耗时读成「卡住再跳」。
+     * Material 3 emphasized-decelerate（快起步、慢落定）：到达的元素减速落定。
      */
-    val PopEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+    val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+    /** Material 3 emphasized-accelerate：离开的元素加速退出。 */
+    val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+    /**
+     * Android Design「Predictive back」规范的插值器 (.1, .1, 0, 1)，与
+     * SystemUI 的返回动画一致：保证页面迅速退出。
+     */
+    val PredictiveBackEasing = CubicBezierEasing(0.1f, 0.1f, 0.0f, 1.0f)
     /** 进入缓动：减速，元素进入视口。 */
     val EnterEasing = EaseOut
     /** 退出缓动：加速，元素离开视口。 */
@@ -63,13 +69,15 @@ object AppMotion {
     }
 
     /**
-     * 页面转场专用时长：前进 / 返回 / 顶层切换统一 135ms。
-     * 返回统一走滑动（见 AppTransitions），时长与前进一致。
+     * 页面转场时长（安卓原生 MD3 风格，见 AppTransitions）。二级页面是一条
+     * 300ms 时间轴：退场淡出占前 35%，入场淡入占其余，返回手势的进度按
+     * 百分比映射到这条时间轴。底部导航切换用 fade through 的 90 + 210ms。
      */
     object Navigation {
-        const val Forward = 135
-        const val Pop = 135
-        const val TopLevel = 135
+        const val Duration = 300
+        const val SwapFraction = 0.35f
+        const val TopLevelExit = 90
+        const val TopLevelEnter = 210
     }
 
     /** 列表与封面。 */
