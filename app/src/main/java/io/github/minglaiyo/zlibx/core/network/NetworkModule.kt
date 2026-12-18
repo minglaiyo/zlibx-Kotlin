@@ -63,4 +63,9 @@ abstract class NetworkBindingModule {
     @Binds
     @Singleton
     abstract fun bindBaseUrlRepository(impl: DataStoreBaseUrlRepository): BaseUrlRepository
+
+    /** 线路测速：默认实现经 OkHttp 并发探测 `/eapi/info/languages`。 */
+    @Binds
+    @Singleton
+    abstract fun bindLineSpeedTest(impl: LineSpeedTester): LineSpeedTest
 }

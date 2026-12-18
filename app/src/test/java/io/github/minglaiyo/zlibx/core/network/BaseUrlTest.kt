@@ -128,6 +128,80 @@ class BaseUrlTest {
         assertEquals("https://z-lib.fm", DataStoreBaseUrlRepository(dataStore).baseUrl.first())
     }
 
+    // ---- normalizeInput / hostOf ----
+
+    @Test
+    fun `normalizeInput accepts a bare domain and keeps a custom port`() {
+        assertEquals("https://my-mirror.example", BaseUrls.normalizeInput("  my-mirror.example  "))
+        assertEquals("https://example.com:8443", BaseUrls.normalizeInput("example.com:8443"))
+        assertEquals("https://my-mirror.example", BaseUrls.normalizeInput("https://My-Mirror.example/path?q=1"))
+    }
+
+    @Test
+    fun `normalizeInput rejects non https userinfo and garbage`() {
+        assertNull(BaseUrls.normalizeInput("http://my-mirror.example"))
+        assertNull(BaseUrls.normalizeInput("https://user:pass@my-mirror.example"))
+        assertNull(BaseUrls.normalizeInput("not a url"))
+        assertNull(BaseUrls.normalizeInput("https://"))
+        assertNull(BaseUrls.normalizeInput("   "))
+    }
+
+    @Test
+    fun `hostOf extracts the host without scheme path or port`() {
+        assertEquals("z-library.sk", BaseUrls.hostOf("https://z-library.sk/eapi/x"))
+        assertEquals("example.com", BaseUrls.hostOf("https://example.com:8443"))
+        assertEquals("raw", BaseUrls.hostOf("raw"))
+    }
+
+    // ---- custom lines ----
+
+    @Test
+    fun `custom lines default to empty`() = runTest {
+        val repository = DataStoreBaseUrlRepository(createDataStore())
+
+        assertEquals(emptyList<String>(), repository.customLines.first())
+    }
+
+    @Test
+    fun `custom lines persist across instances with dedupe and removal`() = runTest {
+        val dataStore = createDataStore()
+        val repository = DataStoreBaseUrlRepository(dataStore)
+
+        repository.addCustomLine("My-Mirror.example")
+        repository.addCustomLine("https://my-mirror.example/")
+        repository.addCustomLine("https://second.example:8443/path")
+
+        assertEquals(
+            listOf("https://my-mirror.example", "https://second.example:8443"),
+            DataStoreBaseUrlRepository(dataStore).customLines.first(),
+        )
+
+        repository.removeCustomLine("https://my-mirror.example/")
+        assertEquals(
+            listOf("https://second.example:8443"),
+            repository.customLines.first(),
+        )
+    }
+
+    @Test
+    fun `addCustomLine rejects non https input and keeps the list unchanged`() = runTest {
+        val repository = DataStoreBaseUrlRepository(createDataStore())
+
+        var rejections = 0
+        try {
+            repository.addCustomLine("http://insecure.example")
+        } catch (_: IllegalArgumentException) {
+            rejections++
+        }
+        try {
+            repository.addCustomLine("not a url")
+        } catch (_: IllegalArgumentException) {
+            rejections++
+        }
+        assertEquals(2, rejections)
+        assertEquals(emptyList<String>(), repository.customLines.first())
+    }
+
     private fun TestScope.createDataStore(): DataStore<Preferences> {
         val file = File(temporaryFolder.root, "base-url-${System.nanoTime()}.preferences_pb")
         return PreferenceDataStoreFactory.create(

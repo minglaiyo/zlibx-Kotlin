@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
                         ColorDrawable(windowBackground.toArgb()),
                     )
                 }
-                ZlibxApp()
+                ZlibxApp(transitionStyle = settings.transitionStyle)
             }
         }
     }

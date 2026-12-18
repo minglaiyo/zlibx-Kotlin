@@ -18,6 +18,7 @@ interface SettingsRepository {
     suspend fun setDynamicColor(enabled: Boolean)
     suspend fun setWifiOnlyDownloads(enabled: Boolean)
     suspend fun setBookGridMode(grid: Boolean)
+    suspend fun setTransitionStyle(style: PageTransitionStyle)
 }
 
 class DataStoreSettingsRepository @Inject constructor(
@@ -35,6 +36,7 @@ class DataStoreSettingsRepository @Inject constructor(
                 dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
                 wifiOnlyDownloads = prefs[Keys.WIFI_ONLY_DOWNLOADS] ?: true,
                 bookGridMode = prefs[Keys.BOOK_GRID_MODE] ?: true,
+                transitionStyle = PageTransitionStyle.fromKey(prefs[Keys.TRANSITION_STYLE]),
             )
         }
 
@@ -54,10 +56,15 @@ class DataStoreSettingsRepository @Inject constructor(
         dataStore.edit { it[Keys.BOOK_GRID_MODE] = grid }
     }
 
+    override suspend fun setTransitionStyle(style: PageTransitionStyle) {
+        dataStore.edit { it[Keys.TRANSITION_STYLE] = style.key }
+    }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val WIFI_ONLY_DOWNLOADS = booleanPreferencesKey("wifi_only_downloads")
         val BOOK_GRID_MODE = booleanPreferencesKey("book_grid_mode")
+        val TRANSITION_STYLE = stringPreferencesKey("transition_style")
     }
 }

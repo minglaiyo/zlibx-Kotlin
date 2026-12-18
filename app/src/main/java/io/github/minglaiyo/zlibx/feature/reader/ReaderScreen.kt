@@ -129,7 +129,15 @@ private fun ReaderWebView(
                     }
                 }
             }
-            holder.value?.destroy()
+            // WebView.destroy 要销毁渲染进程里整页资源，常是十几到几十
+            // 毫秒的主线程开销；页面在返回转场结束时才真正释放，这时
+            // 立刻 destroy 会吃掉动画落定帧。推迟到转场结束后再做。
+            holder.value?.let { web ->
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    { runCatching { web.destroy() } },
+                    READER_DESTROY_DELAY_MS,
+                )
+            }
         }
     }
 
@@ -207,3 +215,6 @@ private fun openExternal(context: Context, url: String) {
         )
     }
 }
+
+/** WebView 延迟销毁时长：等返回转场（220ms）落定后再释放，避免卡落定帧。 */
+private const val READER_DESTROY_DELAY_MS: Long = 400L

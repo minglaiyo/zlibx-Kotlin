@@ -26,6 +26,11 @@ object AppMotion {
 
     /** 标准缓动：Material 3 的 emphasized 曲线。 */
     val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+    /**
+     * 返回转场缓动：Material 3 emphasized-decelerate（快起步、慢落定）。
+     * 返回要在首帧就给出明确位移，才不会被首帧组帧耗时读成「卡住再跳」。
+     */
+    val PopEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
     /** 进入缓动：减速，元素进入视口。 */
     val EnterEasing = EaseOut
     /** 退出缓动：加速，元素离开视口。 */
@@ -58,14 +63,13 @@ object AppMotion {
     }
 
     /**
-     * 页面转场专用时长：前进/顶层纯淡入淡出 150ms；返回为纯缩放
-     * 120ms（预测性返回手势 seek 本转场，松手后只补剩余进度，
-     * 时长越短拖尾越少；非手势返回也更快落定）。
+     * 页面转场专用时长：前进 / 返回 / 顶层切换统一 135ms。
+     * 返回统一走滑动（见 AppTransitions），时长与前进一致。
      */
     object Navigation {
-        const val Forward = 150
-        const val Pop = 120
-        const val TopLevel = 150
+        const val Forward = 135
+        const val Pop = 135
+        const val TopLevel = 135
     }
 
     /** 列表与封面。 */

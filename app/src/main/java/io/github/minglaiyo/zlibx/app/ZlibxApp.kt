@@ -4,14 +4,11 @@ import android.app.Activity
 import android.net.Uri
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -36,7 +33,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -53,9 +49,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -82,6 +80,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.window.layout.WindowMetricsCalculator
+import io.github.minglaiyo.zlibx.core.datastore.PageTransitionStyle
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppSizes
 import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
@@ -117,6 +116,7 @@ import io.github.minglaiyo.zlibx.feature.feed.ui.FeedViewModel
 import io.github.minglaiyo.zlibx.feature.history.ViewHistoryScreen
 import io.github.minglaiyo.zlibx.feature.home.HomeScreen
 import io.github.minglaiyo.zlibx.feature.library.LibraryScreen
+import io.github.minglaiyo.zlibx.feature.lines.LinesScreen
 import io.github.minglaiyo.zlibx.feature.reader.ReaderScreen
 import io.github.minglaiyo.zlibx.feature.search.SearchScreen
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
@@ -136,8 +136,11 @@ import kotlinx.coroutines.launch
  * - 转场策略封装在 [AppTransitions]，不绑定实验 API。
  */
 @Composable
-fun ZlibxApp() {
+fun ZlibxApp(transitionStyle: PageTransitionStyle = PageTransitionStyle.Default) {
     val navController = rememberNavController()
+    // 转场风格来自设置（DataStore）。转场 lambda 在每次导航开始时执行，
+    // 用 rememberUpdatedState 保证切换设置后下一次转场立刻生效。
+    val currentTransitionStyle = rememberUpdatedState(transitionStyle)
     val sharedCoverClickState = remember { SharedCoverClickState() }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -243,6 +246,7 @@ fun ZlibxApp() {
                                     openDetail = openDetail,
                                     openBooklist = openBooklist,
                                     openBooklistCard = openBooklistCard,
+                                    transitionStyle = { currentTransitionStyle.value },
                                 )
                             }
                         }
@@ -538,22 +542,29 @@ private fun AppNavHost(
     openDetail: (String, String, String?) -> Unit,
     openBooklist: (RelatedBooklist) -> Unit,
     openBooklistCard: (BooklistCard, Boolean) -> Unit,
+    transitionStyle: () -> PageTransitionStyle = { PageTransitionStyle.Default },
 ) {
+    CompositionLocalProvider(LocalNavHostController provides navController) {
     NavHost(
         navController = navController,
         startDestination = TopLevelDestination.SEARCH.route,
         modifier = modifier,
-        enterTransition = { AppTransitions.forwardEnter() },
-        exitTransition = { AppTransitions.forwardExit() },
-        popEnterTransition = { AppTransitions.popEnter() },
-        popExitTransition = { AppTransitions.popExit() },
+        enterTransition = { AppTransitions.forwardEnter(transitionStyle()) },
+        exitTransition = { AppTransitions.forwardExit(transitionStyle()) },
+        popEnterTransition = { AppTransitions.popEnter(transitionStyle()) },
+        popExitTransition = { AppTransitions.popExit(transitionStyle()) },
+        // 预测性返回手势必须复用同一套 pop 滑动转场：不传的话
+        // NavHost 会退回默认的 spring 淡入 + 缩放到 0.7，手势预览与
+        // 松手落定两套动画，看起来就是「卡一下突然变样」。
+        predictivePopEnterTransition = { _ -> AppTransitions.popEnter(transitionStyle()) },
+        predictivePopExitTransition = { _ -> AppTransitions.popExit(transitionStyle()) },
     ) {
         // 首页（发现 / 推荐页）：搜索胶囊 + HOT/NEW 快捷入口 + 随机
         // 推荐流，布局逻辑对齐 Flutter 原版 HomeTab。
         page(
             route = TopLevelDestination.SEARCH.route,
-            enterTransition = { AppTransitions.topLevelEnter() },
-            exitTransition = { AppTransitions.topLevelExit() },
+            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
+            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
         ) {
             HomeScreen(
                 onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) },
@@ -632,14 +643,14 @@ private fun AppNavHost(
         }
         page(
             route = TopLevelDestination.LIBRARY.route,
-            enterTransition = { AppTransitions.topLevelEnter() },
-            exitTransition = { AppTransitions.topLevelExit() },
+            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
+            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
         ) { LibraryScreen(onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) }) }
         // 账号页（原「收藏」tab）：资料卡 + 我的图书馆/书单/历史/下载入口。
         page(
             route = TopLevelDestination.ACCOUNT.route,
-            enterTransition = { AppTransitions.topLevelEnter() },
-            exitTransition = { AppTransitions.topLevelExit() },
+            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
+            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
         ) {
             AccountScreen(
                 onOpenFavorites = { navController.navigate(FAVORITE_BOOKS_ROUTE) },
@@ -665,13 +676,17 @@ private fun AppNavHost(
         }
         page(
             route = TopLevelDestination.SETTINGS.route,
-            enterTransition = { AppTransitions.topLevelEnter() },
-            exitTransition = { AppTransitions.topLevelExit() },
+            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
+            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
         ) {
             SettingsScreen(
+                onOpenLines = { navController.navigate(LINES_ROUTE) },
                 onOpenDiagnostics = { navController.navigate(DIAGNOSTICS_ROUTE) },
                 onOpenErrorReports = { navController.navigate(ERROR_REPORTS_ROUTE) },
             )
+        }
+        page(LINES_ROUTE) {
+            LinesScreen(onBack = { navController.popBackStack() })
         }
         page(DIAGNOSTICS_ROUTE) {
             DiagnosticsScreen(onBack = { navController.popBackStack() })
@@ -860,11 +875,23 @@ private fun AppNavHost(
             )
         }
     }
+    }
 }
 
+/** 当前 NavHostController：仅供页面包装里的压暗遮罩读取返回栈。 */
+private val LocalNavHostController = staticCompositionLocalOf<NavHostController?> { null }
+
 /**
- * NavHost 目的地包装：页面容器统一铺背景色（转场淡入淡出时
- * 不露窗口底色）。其余参数透传，路由、参数与转场不变。
+ * NavHost 目的地包装：页面容器只统一铺背景色（转场滑动/缩放时不露
+ * 窗口底色），不再挂 graphicsLayer、不读转场进度、不做任何圆角裁剪。
+ *
+ * 旧版在这里按返回进度给整页做全屏圆角 clipping，每帧都要离屏裁剪，
+ * 是返回卡顿的主要来源；现在转场成本全部收拢在 AppTransitions 的
+ * translation/fade/scale 上，页面容器本身零开销。
+ *
+ * 额外叠一层被覆盖时的压暗遮罩（借鉴 MyGoolApk 下层页 black/10
+ * scrim）：只在独立小 composable 里读取返回栈，动画值在绘制阶段读，
+ * 不带动页面内容重组，也不影响平移转场。
  */
 private fun NavGraphBuilder.page(
     route: String,
@@ -879,47 +906,51 @@ private fun NavGraphBuilder.page(
         enterTransition = enterTransition,
         exitTransition = exitTransition,
     ) { entry ->
-        // 预测性返回圆角：仅当本页正在退出时，按 AnimatedContent
-        // transition 的进度（手势 seek 驱动，与 popExit 缩放同
-        // spec）给容器加 0→28dp 圆角裁剪，圆角外露出下层上一页。
-        // 静止/进入时不挂 graphicsLayer，绝不常驻裁剪——固定
-        // 28dp 与真机屏幕圆角不适配，静止四角露白边（真机
-        // 2026-12-18）。进度只在 graphicsLayer 绘制阶段读取，
-        // 手势中不触发整页重组；不另设 PredictiveBackHandler，
-        // 避免与 NavHost 内部 seekable 转场双重驱动。
-        val exitProgress = transition.animateFloat(
-            transitionSpec = {
-                tween(
-                    durationMillis = AppMotion.Navigation.Pop,
-                    easing = AppMotion.StandardEasing,
-                )
-            },
-            label = "pageExitProgress",
-        ) { state -> if (state == EnterExitState.PostExit) 1f else 0f }
-        val isExiting = transition.targetState == EnterExitState.PostExit
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (isExiting) {
-                        Modifier.graphicsLayer {
-                            val progress = exitProgress.value
-                            if (progress > 0f) {
-                                shape = RoundedCornerShape((28f * progress).dp)
-                                clip = true
-                            }
-                        }
-                    } else {
-                        Modifier
-                    },
-                )
                 .background(MaterialTheme.colorScheme.background),
         ) {
             content(entry)
+            PageCoverScrim(entry)
         }
     }
 }
 
+/**
+ * 被覆盖页面上的压暗遮罩：本页仍在返回栈里但不是栈顶时淡入到 10%
+ * 黑，返回松手后随转场淡出。返回栈只在自身重组域内收集。
+ */
+@Composable
+private fun PageCoverScrim(entry: NavBackStackEntry) {
+    val navController = LocalNavHostController.current ?: return
+    val currentTop by navController.currentBackStackEntryAsState()
+    // 被覆盖的只有栈顶下面那一页（转场期间最多只叠两层）：
+    // 它等于 previousBackStackEntry 且本身不是栈顶时压暗；正在退场的
+    // 栈顶页既不是 previous 也不是 current，保持原样不压暗。
+    val covered = remember(currentTop, entry.id) {
+        currentTop?.id != entry.id && navController.previousBackStackEntry?.id == entry.id
+    }
+    val scrimAlpha = animateFloatAsState(
+        targetValue = if (covered) AppTransitions.COVERED_SCRIM_ALPHA else 0f,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = AppMotion.Navigation.Pop,
+            easing = AppMotion.PopEasing,
+        ),
+        label = "pageCoverScrim",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val alpha = scrimAlpha.value
+                if (alpha > 0f) drawRect(Color.Black, alpha = alpha)
+            },
+    )
+}
+
+/** 线路页路由（设置页入口）：测速、按速度自动排序、切换线路、自定义线路。 */
+const val LINES_ROUTE: String = "lines"
 /** 网络诊断页路由（设置页入口）。 */
 const val DIAGNOSTICS_ROUTE: String = "diagnostics"
 /** 错误报告页路由（设置页入口）。 */

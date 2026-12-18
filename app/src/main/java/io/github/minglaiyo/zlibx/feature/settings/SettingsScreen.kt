@@ -47,7 +47,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -83,6 +82,7 @@ import kotlinx.coroutines.launch
 import io.github.minglaiyo.zlibx.BuildConfig
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.datastore.AppSettings
+import io.github.minglaiyo.zlibx.core.datastore.PageTransitionStyle
 import io.github.minglaiyo.zlibx.core.datastore.ThemeMode
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppRadius
@@ -94,6 +94,7 @@ import io.github.minglaiyo.zlibx.feature.backup.ui.BackupSection
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
+    onOpenLines: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenErrorReports: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -106,12 +107,12 @@ fun SettingsScreen(
         blockedKeywords = blockedKeywords,
         mirrorUi = mirrorUi,
         onThemeModeChange = viewModel::setThemeMode,
+        onTransitionStyleChange = viewModel::setTransitionStyle,
         onDynamicColorChange = viewModel::setDynamicColor,
         onWifiOnlyChange = viewModel::setWifiOnlyDownloads,
         onAddBlockedKeyword = viewModel::addBlockedKeyword,
         onRemoveBlockedKeyword = viewModel::removeBlockedKeyword,
-        onPinMirror = viewModel::pinMirror,
-        onUnpinMirror = viewModel::unpinMirror,
+        onOpenLines = onOpenLines,
         onOpenDiagnostics = onOpenDiagnostics,
         onOpenErrorReports = onOpenErrorReports,
         modifier = modifier,
@@ -130,12 +131,12 @@ fun SettingsContent(
     blockedKeywords: List<String>,
     mirrorUi: io.github.minglaiyo.zlibx.feature.settings.MirrorUiState,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onTransitionStyleChange: (PageTransitionStyle) -> Unit = {},
     onDynamicColorChange: (Boolean) -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onAddBlockedKeyword: (String) -> Unit,
     onRemoveBlockedKeyword: (String) -> Unit,
-    onPinMirror: (String) -> Unit = {},
-    onUnpinMirror: () -> Unit = {},
+    onOpenLines: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenErrorReports: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -178,7 +179,7 @@ fun SettingsContent(
 
             // 服务器与网络
             SettingsSection(stringResource(R.string.settings_mirror_title)) {
-                MirrorRows(mirrorUi = mirrorUi, onPin = onPinMirror, onUnpin = onUnpinMirror)
+                MirrorRows(mirrorUi = mirrorUi, onOpenLines = onOpenLines)
             }
 
             // 外观
@@ -208,6 +209,36 @@ fun SettingsContent(
                         summary = stringResource(R.string.settings_dynamic_color_summary),
                         checked = settings.dynamicColor,
                         onCheckedChange = onDynamicColorChange,
+                    )
+                }
+            }
+
+            // 页面转场（前进/返回/返回手势统一风格，切换后下次导航生效）
+            SettingsSection(stringResource(R.string.settings_transition_title)) {
+                Column(Modifier.selectableGroup()) {
+                    TransitionOption(
+                        label = stringResource(R.string.settings_transition_slide),
+                        summary = stringResource(R.string.settings_transition_slide_summary),
+                        selected = settings.transitionStyle == PageTransitionStyle.SLIDE,
+                        onSelect = { onTransitionStyleChange(PageTransitionStyle.SLIDE) },
+                    )
+                    TransitionOption(
+                        label = stringResource(R.string.settings_transition_fade),
+                        summary = stringResource(R.string.settings_transition_fade_summary),
+                        selected = settings.transitionStyle == PageTransitionStyle.FADE,
+                        onSelect = { onTransitionStyleChange(PageTransitionStyle.FADE) },
+                    )
+                    TransitionOption(
+                        label = stringResource(R.string.settings_transition_zoom),
+                        summary = stringResource(R.string.settings_transition_zoom_summary),
+                        selected = settings.transitionStyle == PageTransitionStyle.ZOOM,
+                        onSelect = { onTransitionStyleChange(PageTransitionStyle.ZOOM) },
+                    )
+                    TransitionOption(
+                        label = stringResource(R.string.settings_transition_instant),
+                        summary = stringResource(R.string.settings_transition_instant_summary),
+                        selected = settings.transitionStyle == PageTransitionStyle.INSTANT,
+                        onSelect = { onTransitionStyleChange(PageTransitionStyle.INSTANT) },
                     )
                 }
             }
@@ -274,24 +305,26 @@ fun SettingsContent(
 @Composable
 private fun MirrorRows(
     mirrorUi: io.github.minglaiyo.zlibx.feature.settings.MirrorUiState,
-    onPin: (String) -> Unit,
-    onUnpin: () -> Unit,
+    onOpenLines: () -> Unit,
 ) {
-    val host = mirrorUi.baseUrl.removePrefix("https://").substringBefore('/')
+    val host = io.github.minglaiyo.zlibx.core.network.BaseUrls.hostOf(mirrorUi.baseUrl)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = AppSpacing.CardPadding, vertical = AppSpacing.Sm),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
     ) {
-        // 当前线路信息卡片（独立 Surface，24dp 大圆角）
+        // 当前线路卡片：点按进入线路页（测速、自动排序、切换、自定义线路）。
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
             shape = MaterialTheme.shapes.large,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                modifier = Modifier.padding(AppSpacing.CardPadding),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenLines)
+                    .padding(AppSpacing.CardPadding),
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.IconText),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -324,41 +357,11 @@ private fun MirrorRows(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-        }
-
-        // 域名输入框独立放置，不与线路信息混杂
-        var input by rememberSaveable { mutableStateOf("") }
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.settings_mirror_hint)) },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-        )
-        if (mirrorUi.invalid) {
-            Text(
-                text = stringResource(R.string.settings_mirror_invalid),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing)) {
-            Button(
-                onClick = { onPin(input); input = "" },
-                enabled = input.isNotBlank(),
-                shape = RoundedCornerShape(AppRadius.Button),
-            ) {
-                Text(stringResource(R.string.settings_mirror_set))
-            }
-            if (mirrorUi.pinned) {
-                OutlinedButton(
-                    onClick = onUnpin,
-                    shape = RoundedCornerShape(AppRadius.Button),
-                ) {
-                    Text(stringResource(R.string.settings_mirror_unpin))
-                }
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.settings_mirror_open),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -510,6 +513,47 @@ private fun InfoRow(title: String, summary: String? = null) {
     ) {
         Text(text = title, style = MaterialTheme.typography.bodyLarge)
         if (!summary.isNullOrBlank()) {
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransitionOption(
+    label: String,
+    summary: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    val background by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(AppMotion.Fast),
+        label = "transitionOptionBackground",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(AppRadius.Medium))
+            .background(background)
+            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
+            .padding(horizontal = 8.dp, vertical = AppSpacing.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.padding(start = AppSpacing.Sm)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+            )
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodyMedium,

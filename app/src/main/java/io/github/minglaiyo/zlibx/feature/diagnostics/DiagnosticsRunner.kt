@@ -6,18 +6,15 @@ import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.errorreport.ErrorReportFormatter
 import io.github.minglaiyo.zlibx.core.errorreport.ErrorReporter
 import io.github.minglaiyo.zlibx.core.network.BaseUrlRepository
-import io.github.minglaiyo.zlibx.core.network.BaseUrls
 import io.github.minglaiyo.zlibx.core.network.DohDns
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
+import io.github.minglaiyo.zlibx.core.network.LineCatalog
+import io.github.minglaiyo.zlibx.core.network.LineSpeedTest
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.search.data.MirrorProvider
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -36,6 +33,9 @@ import javax.inject.Singleton
  *
  * 0.5.0 起先测**不依赖 DNS 的裸 TCP**：若到公共 DNS 的 IP:端口都不通，
  * 问题在 App 出站链路（代理/联网权限/网络本身），继续换域名没有意义。
+ *
+ * 线路连通性复用 [LineSpeedTest]（与线路页、故障转移同一套并发测速判据），
+ * 结果按速度排序，并把最快可用线路写回（手动固定线路时不自动改）。
  */
 @Singleton
 class DiagnosticsRunner @Inject constructor(
@@ -45,6 +45,7 @@ class DiagnosticsRunner @Inject constructor(
     private val deviceNetworkProbe: DeviceNetworkProbe,
     private val mirrorProvider: MirrorProvider,
     private val domainFailover: DomainFailover,
+    private val lineSpeedTest: LineSpeedTest,
     private val errorReporter: ErrorReporter,
 ) {
 
@@ -103,48 +104,37 @@ class DiagnosticsRunner @Inject constructor(
         }
         report.appendLine()
 
-        report.appendLine("== 线路连通性（全部候选并发，GET /eapi/info/languages，2xx 算通） ==")
+        report.appendLine("== 线路连通性（全部候选并发测速，GET /eapi/info/languages，2xx 算通；按速度排序） ==")
         val candidates = candidates()
-        val semaphore = Semaphore(PROBE_CONCURRENCY)
         val startedAll = System.nanoTime()
-        val results = candidates.map { candidate ->
-            async {
-                semaphore.withPermit {
-                    val startedAt = System.nanoTime()
-                    val response = networkClient.probeGet(
-                        "$candidate${DomainFailover.HEALTH_PATH}",
-                        followRedirects = true,
-                        timeoutMillis = PER_HOST_TIMEOUT_MILLIS,
-                    )
-                    val elapsed = (System.nanoTime() - startedAt) / 1_000_000
-                    Triple(candidate, response?.status, elapsed)
-                }
-            }
-        }.awaitAll()
-        val working = results
-            .filter { it.second != null && it.second!! in 200..299 }
-            .sortedBy { it.third }
+        val results = lineSpeedTest.testAll(candidates)
+        val working = results.filter { it.available }
         report.appendLine(
             "  可用 ${working.size}/${candidates.size} 条，总耗时 " +
                 "${(System.nanoTime() - startedAll) / 1_000_000}ms",
         )
-        working.take(15).forEach { (candidate, status, elapsed) ->
-            report.appendLine("  OK $candidate -> HTTP $status, ${elapsed}ms")
+        working.take(15).forEach { result ->
+            report.appendLine("  OK ${result.url} -> HTTP ${result.httpCode}, ${result.elapsedMillis}ms")
         }
         if (working.isEmpty()) {
-            results.take(8).forEach { (candidate, status, elapsed) ->
+            results.take(8).forEach { result ->
                 report.appendLine(
-                    "  失败 $candidate -> " +
-                        (status?.let { "HTTP $it" } ?: "连接失败") + ", ${elapsed}ms",
+                    "  失败 ${result.url} -> " +
+                        (result.httpCode?.let { "HTTP $it" } ?: "连接失败") + ", ${result.elapsedMillis}ms",
                 )
             }
         }
-        // 当前线路不可用（或明显更慢）时直接切到最快可用线路：诊断不只
-        // 报病，顺手把 App 修好，用户下一次搜索就走可用线路。
+        // 当前线路不是最快可用线路时直接切过去：诊断不只报病，顺手把 App
+        // 修好，用户下一次搜索就走最快线路。手动固定的线路尊重用户选择。
         val best = working.firstOrNull()
-        if (best != null && best.first != current) {
-            runCatching { baseUrlRepository.setBaseUrl(best.first) }
-            report.appendLine("  已切换到最快可用线路: ${best.first}")
+        val pinned = runCatching { baseUrlRepository.pinned.first() }.getOrDefault(false)
+        if (best != null && best.url != current) {
+            if (pinned) {
+                report.appendLine("  当前为手动固定线路，未自动切换（最快可用: ${best.url}）")
+            } else {
+                runCatching { baseUrlRepository.setBaseUrl(best.url) }
+                report.appendLine("  已切换到最快可用线路: ${best.url}")
+            }
         }
         report.appendLine()
 
@@ -177,19 +167,13 @@ class DiagnosticsRunner @Inject constructor(
         report.toString()
     }
 
-    /** SLUM 镜像（前）+ 内置全表（后），按 host 去重，与 DomainFailover 一致。 */
+    /** 自定义线路（前）+ SLUM 镜像 + 内置全表（后），按 host 去重，与 DomainFailover 一致。 */
     private suspend fun candidates(): List<String> {
+        val custom = runCatching { baseUrlRepository.customLines.first() }
+            .getOrDefault(emptyList())
         val slum = runCatching { mirrorProvider.mirrors(SearchSource.ZLIBRARY) }
             .getOrDefault(emptyList())
-        val seen = HashSet<String>()
-        val merged = ArrayList<String>()
-        for (raw in slum + BaseUrls.ZLIBRARY_MIRRORS.map { "https://$it" }) {
-            val trimmed = raw.trim().trimEnd('/')
-            val url = if (trimmed.startsWith("http")) trimmed else "https://$trimmed"
-            val host = url.toHttpUrlOrNull()?.host?.lowercase() ?: continue
-            if (seen.add(host)) merged.add(url.substringBefore("://") + "://" + host)
-        }
-        return merged
+        return LineCatalog.merge(custom, slum)
     }
 
     private fun describe(error: AppError): String = when (error) {
@@ -207,13 +191,5 @@ class DiagnosticsRunner @Inject constructor(
         is AppError.Storage -> "Storage(" + error.kind + ")"
         is AppError.Cancelled -> "Cancelled"
         is AppError.Unknown -> "Unknown"
-    }
-
-    private companion object {
-        /** 每条线路的探测超时；与 DomainFailover 一致，避免整页卡太久。 */
-        const val PER_HOST_TIMEOUT_MILLIS = 4_000L
-
-        /** 并发探测条数：太高会把 DoH 的每主机配额与连接池一起打爆。 */
-        const val PROBE_CONCURRENCY = 6
     }
 }

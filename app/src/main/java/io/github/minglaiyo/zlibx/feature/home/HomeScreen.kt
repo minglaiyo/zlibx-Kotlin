@@ -36,9 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -78,17 +76,13 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val session by viewModel.session.collectAsStateWithLifecycle()
 
-    // 启动更新检查（对照原版 HomeTab 的 addPostFrameCallback 检查）：
-    // 首帧后查一次 GitHub 最新 Release，发现新版本弹对话框；失败静默。
-    var pendingUpdate by remember { mutableStateOf<io.github.minglaiyo.zlibx.feature.update.UpdateInfo?>(null) }
-    LaunchedEffect(Unit) {
-        val info = io.github.minglaiyo.zlibx.feature.update.UpdateChecker.check()
-        if (info?.isNewer == true) pendingUpdate = info
-    }
+    // 启动更新检查放在 HomeViewModel 里只执行一次（见 VM 注释）：
+    // 从详情/列表页返回首页时不重复请求、不触发额外重组。
+    val pendingUpdate by viewModel.pendingUpdate.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     pendingUpdate?.let { info ->
         AlertDialog(
-            onDismissRequest = { pendingUpdate = null },
+            onDismissRequest = viewModel::dismissUpdate,
             title = { Text(stringResource(R.string.update_available_title)) },
             text = {
                 Column {
@@ -114,11 +108,11 @@ fun HomeScreen(
                             .apply { data = android.net.Uri.parse(info.releaseUrl) }
                             .let(context::startActivity)
                     }
-                    pendingUpdate = null
+                    viewModel.dismissUpdate()
                 }) { Text(stringResource(R.string.update_open_release)) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { pendingUpdate = null }) {
+                androidx.compose.material3.TextButton(onClick = viewModel::dismissUpdate) {
                     Text(stringResource(R.string.update_later))
                 }
             },

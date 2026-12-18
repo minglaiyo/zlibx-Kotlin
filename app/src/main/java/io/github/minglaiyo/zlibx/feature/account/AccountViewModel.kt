@@ -63,15 +63,26 @@ class AccountViewModel @Inject constructor(
      * 进入账号页时刷新资料/额度（best-effort）：失败（断网/墙）不打扰
      * 用户；服务端明确拒绝（凭据失效）会由 [AuthRepository.revalidate]
      * 清空会话，页面自动回到未登录态。
+     *
+     * 从我的图书馆/历史等二级页返回账号页会重新触发页面的
+     * `LaunchedEffect(Unit)`：15 秒内不重复复验，避免网络请求与
+     * busy 状态重组叠在返回动画首帧上（切账号走 [switchTo] 不受影响）。
      */
     fun refreshProfile() {
         if (_authUi.value.busy) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastProfileRefreshAt != 0L && now - lastProfileRefreshAt < PROFILE_REFRESH_MIN_INTERVAL_MS) {
+            return
+        }
+        lastProfileRefreshAt = now
         viewModelScope.launch {
             _authUi.value = AccountAuthUiState(busy = true)
             authRepository.revalidate()
             _authUi.value = AccountAuthUiState(busy = false)
         }
     }
+
+    private var lastProfileRefreshAt: Long = 0L
 
     fun login(email: String, password: String) {
         if (_authUi.value.busy) return
@@ -129,5 +140,10 @@ class AccountViewModel @Inject constructor(
         is AppError.Auth -> message ?: "登录失败，请检查邮箱与密码或稍后再试"
         is AppError.Network -> message ?: "网络异常，请稍后再试"
         else -> "操作失败，请稍后再试"
+    }
+
+    private companion object {
+        /** 重复进入账号页时的最短复验间隔（毫秒）。 */
+        const val PROFILE_REFRESH_MIN_INTERVAL_MS = 15_000L
     }
 }

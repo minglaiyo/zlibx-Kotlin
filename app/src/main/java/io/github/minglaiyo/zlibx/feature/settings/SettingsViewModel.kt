@@ -28,11 +28,10 @@ data class AuthUiState(
     val error: String? = null,
 )
 
-/** 线路区块状态：当前 baseUrl、是否手动固定、非法输入提示。 */
+/** 线路区块状态：当前 baseUrl、是否手动固定。测速与切换在线路页进行。 */
 data class MirrorUiState(
     val baseUrl: String = "",
     val pinned: Boolean = false,
-    val invalid: Boolean = false,
 )
 
 @HiltViewModel
@@ -67,7 +66,6 @@ class SettingsViewModel @Inject constructor(
         )
 
     private val _authUi = MutableStateFlow(AuthUiState())
-    private val _mirrorUi = MutableStateFlow(MirrorUiState())
     val authUi: StateFlow<AuthUiState> = _authUi.asStateFlow()
 
     /** 线路：当前 baseUrl + 固定态。 */
@@ -124,26 +122,15 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** 手动固定线路：接受裸域名或完整 https URL。 */
-    fun pinMirror(raw: String) {
-        val candidate = raw.trim().let { if (it.contains("://")) it else "https://$it" }
-        viewModelScope.launch {
-            try {
-                baseUrlRepository.pinBaseUrl(candidate)
-                _mirrorUi.value = mirrorUi.value.copy(invalid = false)
-            } catch (_: IllegalArgumentException) {
-                _mirrorUi.value = mirrorUi.value.copy(invalid = true)
-            }
-        }
-    }
-
-    /** 解除固定，回到自动故障转移。 */
-    fun unpinMirror() {
-        viewModelScope.launch { baseUrlRepository.unpin() }
-    }
+    // 线路的测速、切换、自定义增删都在线路页（feature/lines LinesViewModel）；
+    // 设置页这里只展示当前线路与固定态。
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    }
+
+    fun setTransitionStyle(style: io.github.minglaiyo.zlibx.core.datastore.PageTransitionStyle) {
+        viewModelScope.launch { settingsRepository.setTransitionStyle(style) }
     }
 
     fun setDynamicColor(enabled: Boolean) {
