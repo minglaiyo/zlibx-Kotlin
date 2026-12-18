@@ -23,7 +23,12 @@ data class BookDetail(
     val publisher: String? = null,
     val year: Int? = null,
     val language: String? = null,
+    // 站点分类：名称列表（API 返回英文名，如 "History - World history"）。
+    // eAPI 的 `categories` 是 {id: 名称} 映射（对照原版 zlibx
+    // book_info_section.dart 的注释），categoryIds 与 categories 平行
+    // 对齐（无 id 的为 null），供中文本地化与「点标签进分类浏览」。
     val categories: List<String> = emptyList(),
+    val categoryIds: List<Int?> = emptyList(),
     val pages: Int? = null,
     val series: String? = null,
     val volume: String? = null,

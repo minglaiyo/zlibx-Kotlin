@@ -84,6 +84,7 @@
     <string name="detail_info_format">格式</string>
     <string name="detail_info_size">大小</string>
     <string name="detail_info_pages">页数</string>
+    <string name="detail_pages_unit">页</string>
     <string name="detail_info_series">丛书</string>
     <string name="detail_info_edition">版次</string>
     <string name="detail_info_publisher">出版社</string>
@@ -121,6 +122,15 @@
     <string name="account_downloads">下载记录</string>
     <string name="account_downloads_summary">下载历史（云端）</string>
     <string name="account_downloads_left">今日剩余下载：%1$d</string>
+    <string name="account_switch">切换账号</string>
+    <string name="account_switch_summary">在本机保存的账号间快速切换登录</string>
+    <string name="account_switch_title">切换账号</string>
+    <string name="account_current">当前</string>
+    <string name="account_add_account">添加账号</string>
+    <string name="account_remove">移除</string>
+    <string name="account_remove_confirm_title">移除账号？</string>
+    <string name="account_remove_confirm_message">将移除 %1$s 在本机保存的登录凭据，下次使用需重新登录。</string>
+    <string name="account_saved_accounts">已保存的账号（点按切换）</string>
     <string name="account_logout_confirm_title">退出登录？</string>
     <string name="account_logout_confirm_message">退出后将无法使用收藏、书单与下载功能。</string>
 

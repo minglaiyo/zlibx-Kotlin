@@ -1,5 +1,7 @@
 package io.github.minglaiyo.zlibx.feature.history
 
+import io.github.minglaiyo.zlibx.core.common.BookLanguages
+
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
@@ -108,7 +110,7 @@ private fun ViewHistoryRow(
 ) {
     val meta = buildList {
         item.year?.let { add(it.toString()) }
-        item.language?.let { add(it) }
+        BookLanguages.localized(item.language)?.let { add(it) }
         item.extension?.let { add(it.uppercase(Locale.ROOT)) }
         add(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(item.viewedAt)))
     }.joinToString(" · ")

@@ -1,5 +1,7 @@
 package io.github.minglaiyo.zlibx.feature.search.domain
 
+import java.util.Locale
+
 /**
  * 高级搜索过滤器。对照 Flutter 版 lib/screens/search/search_filters.dart
  * 的 SearchFilters（general 模式子集）与
@@ -33,6 +35,44 @@ data class SearchFilters(
     /** 全部为默认值时无需重搜。 */
     val isDefault: Boolean
         get() = this == SearchFilters()
+
+    /**
+     * 编码成路由参数（详情页标签点击跳转搜索用）：
+     * `ext=pdf;yearFrom=2015;yearTo=2015;language=english`。
+     * 全默认值返回 null（无需携带）。
+     */
+    fun toRouteParam(): String? {
+        if (isDefault) return null
+        return buildList {
+            extension?.let { add("ext=${it.lowercase(Locale.ROOT)}") }
+            yearFrom?.let { add("yearFrom=$it") }
+            yearTo?.let { add("yearTo=$it") }
+            language?.let { add("language=${it.lowercase(Locale.ROOT)}") }
+        }.joinToString(";")
+    }
+
+    companion object {
+        /** 解析 [toRouteParam] 编码的参数；空/损坏返回 null，只认有效键。 */
+        fun fromRouteParam(raw: String?): SearchFilters? {
+            val param = raw?.takeIf { it.isNotBlank() } ?: return null
+            var filters = SearchFilters()
+            for (pair in param.split(';')) {
+                val idx = pair.indexOf('=')
+                if (idx <= 0) continue
+                val key = pair.substring(0, idx).trim()
+                val value = pair.substring(idx + 1).trim()
+                if (value.isEmpty()) continue
+                filters = when (key) {
+                    "ext" -> filters.copy(extension = value.lowercase(Locale.ROOT))
+                    "yearFrom" -> filters.copy(yearFrom = value.toIntOrNull() ?: continue)
+                    "yearTo" -> filters.copy(yearTo = value.toIntOrNull() ?: continue)
+                    "language" -> filters.copy(language = value.lowercase(Locale.ROOT))
+                    else -> continue
+                }
+            }
+            return if (filters.isDefault) null else filters
+        }
+    }
 }
 
 /** 语言过滤选项（apiValue 即发给服务端的原值）。 */

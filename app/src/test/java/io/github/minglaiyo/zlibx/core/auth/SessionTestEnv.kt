@@ -8,9 +8,14 @@ object SessionTestEnv {
 
     class MemSessionStore : SessionStore {
         val state = MutableStateFlow<SessionSnapshot?>(null)
+        val accountState = MutableStateFlow<List<SessionSnapshot>>(emptyList())
         override val session: Flow<SessionSnapshot?> = state
+        override val accounts: Flow<List<SessionSnapshot>> = accountState
         override suspend fun save(session: SessionSnapshot?) {
             state.value = session
+        }
+        override suspend fun saveAccounts(accounts: List<SessionSnapshot>) {
+            accountState.value = accounts
         }
     }
 

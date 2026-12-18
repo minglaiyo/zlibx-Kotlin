@@ -54,7 +54,10 @@ fun CategoryBooksScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             AppTopBar(
-                title = state.name.ifEmpty { "分类" },
+                // 标题只取末级短名（"社会、政治与哲学 - 政治" → "政治"），
+                // 上一级在分类目录里已经展示过。
+                title = state.name.ifEmpty { "分类" }
+                    .let { full -> full.substringAfterLast(" - ", full) },
                 onBack = onBack,
             )
         },

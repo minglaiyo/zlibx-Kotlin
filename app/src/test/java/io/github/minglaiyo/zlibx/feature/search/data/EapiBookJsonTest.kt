@@ -104,4 +104,56 @@ class EapiBookJsonTest {
         val detail = (result as AppResult.Success).value
         assertEquals("9", detail.id)
     }
+
+    // ---- categories：eAPI 的 {id: 名称} 映射形态（旧实现按数组读永远为空）----
+
+    @Test
+    fun `detail categories as id-name object parse to names and ids`() {
+        val body = """
+            {"success":1,"book":{"id":"1","title":"T","hash":"h",
+             "categories":{"307":"History - World history","11":"Crime, Thrillers & Mystery"}}}
+        """.trimIndent()
+        val detail = EapiBookJson.parseDetailResponse(body).getOrNull()!!
+        // 按数字 id 升序输出。
+        assertEquals(
+            listOf("Crime, Thrillers & Mystery", "History - World history"),
+            detail.categories,
+        )
+        assertEquals(listOf(11, 307), detail.categoryIds)
+    }
+
+    @Test
+    fun `detail categories as dart-map text parse too`() {
+        val body = """
+            {"success":1,"book":{"id":"1","title":"T","hash":"h",
+             "categories":"{307: History - World history}"}}
+        """.trimIndent()
+        val detail = EapiBookJson.parseDetailResponse(body).getOrNull()!!
+        assertEquals(listOf("History - World history"), detail.categories)
+        assertEquals(listOf(307), detail.categoryIds)
+    }
+
+    @Test
+    fun `plain category name without id parses with null id`() {
+        val body = """
+            {"success":1,"book":{"id":"1","title":"T","hash":"h",
+             "categories":"Fiction - Horror"}}
+        """.trimIndent()
+        val detail = EapiBookJson.parseDetailResponse(body).getOrNull()!!
+        assertEquals(listOf("Fiction - Horror"), detail.categories)
+        assertEquals(listOf<Int?>(null), detail.categoryIds)
+    }
+
+    @Test
+    fun `category names keep commas and drop entries when brace text missing`() {
+        val body = """
+            {"success":1,"book":{"id":"1","title":"T","hash":"h",
+             "categories":"{11: Crime, Thrillers & Mystery, 307: History - World history}"}}
+        """.trimIndent()
+        val detail = EapiBookJson.parseDetailResponse(body).getOrNull()!!
+        assertEquals(
+            listOf("Crime, Thrillers & Mystery", "History - World history"),
+            detail.categories,
+        )
+    }
 }

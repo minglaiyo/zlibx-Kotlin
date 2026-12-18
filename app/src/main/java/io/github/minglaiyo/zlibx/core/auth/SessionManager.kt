@@ -49,6 +49,16 @@ class SessionManager @Inject constructor(
                 currentBaseHost = base.toHttpUrlOrNull()?.host
             }
         }
+        // 多账号兼容：老版本只有单个活动会话（accounts 为空）时，把当前
+        // 会话种进账号列表，保证升级用户立即可用「切换账号」。
+        // 必须与上面的加载同序（runBlocking 构造期完成）：若放 scope.launch，
+        // 「查空→写入」之间用户的 update/switchTo 可能插入，种子会用旧快照
+        // 覆盖掉整个账号列表（真实覆盖 bug，全量测试下必现抖动）。
+        runBlocking {
+            if (sessionStore.accounts.first().isEmpty()) {
+                snapshot?.let { current -> sessionStore.saveAccounts(listOf(current)) }
+            }
+        }
     }
 
     /** 当前会话快照（未登录为 null）。 */
@@ -56,6 +66,9 @@ class SessionManager @Inject constructor(
 
     /** 会话状态流（UI 观察登录态）。 */
     val sessionFlow: Flow<SessionSnapshot?> = sessionStore.session
+
+    /** 本机保存的全部账号（含当前登录，最近使用在前）。 */
+    val accountsFlow: Flow<List<SessionSnapshot>> = sessionStore.accounts
 
     /**
      * 给 [url] 所在请求组装 Cookie 头：会话有效且 url 与当前主镜像
@@ -106,9 +119,51 @@ class SessionManager @Inject constructor(
         )
     }
 
-    /** 登录成功后写内存快照并落盘；传 null 即登出。 */
+    /**
+     * 登录/复验成功后写内存快照并落盘；传 null 即退出当前登录。
+     * 传有效会话时把它 upsert 进账号列表并**置顶**（最近使用在前）。
+     */
     suspend fun update(session: SessionSnapshot?) {
         snapshot = session?.takeIf { it.isValid }
         sessionStore.save(snapshot)
+        if (snapshot != null) upsertAccount(snapshot ?: return)
+    }
+
+    /**
+     * 切换到已保存的账号：凭据来自账号列表（不重新登录），写为当前
+     * 会话并置顶。找不到或凭据无效返回 null（当前登录不动）。
+     */
+    suspend fun switchTo(userId: String): SessionSnapshot? {
+        val target = sessionStore.accounts.first()
+            .firstOrNull { it.userId == userId && it.isValid }
+            ?: return null
+        snapshot = target
+        sessionStore.save(target)
+        upsertAccount(target)
+        return target
+    }
+
+    /**
+     * 移除一个已保存账号；移除的是当前登录时自动退回未登录态
+     * （UI 回到登录表单 + 剩余账号的快速切换行）。
+     */
+    suspend fun removeAccount(userId: String) {
+        val remaining = sessionStore.accounts.first().filter { it.userId != userId }
+        sessionStore.saveAccounts(remaining)
+        if (snapshot?.userId == userId) {
+            snapshot = null
+            sessionStore.save(null)
+        }
+    }
+
+    /** 退出当前登录：清空活动会话，已保存账号保留供一键切回。 */
+    suspend fun logoutCurrent() {
+        update(null)
+    }
+
+    /** 账号列表 upsert：同 userId 覆盖并置顶，其余保持原顺序。 */
+    private suspend fun upsertAccount(account: SessionSnapshot) {
+        val others = sessionStore.accounts.first().filter { it.userId != account.userId }
+        sessionStore.saveAccounts(listOf(account) + others)
     }
 }

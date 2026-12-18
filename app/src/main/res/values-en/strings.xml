@@ -80,7 +80,8 @@
     <string name="detail_section_info">出版信息</string>
     <string name="detail_info_format">格式</string>
     <string name="detail_info_size">大小</string>
-    <string name="detail_info_pages">页数</string>
+    <string name="detail_info_pages">Pages</string>
+    <string name="detail_pages_unit">pages</string>
     <string name="detail_info_series">丛书</string>
     <string name="detail_info_edition">版次</string>
     <string name="detail_info_publisher">出版社</string>
@@ -117,6 +118,15 @@
     <string name="account_downloads">Download records</string>
     <string name="account_downloads_summary">Download history (cloud)</string>
     <string name="account_downloads_left">今日剩余下载：%1$d</string>
+    <string name="account_switch">Switch account</string>
+    <string name="account_switch_summary">Quickly switch between accounts saved on this device</string>
+    <string name="account_switch_title">Switch account</string>
+    <string name="account_current">Current</string>
+    <string name="account_add_account">Add account</string>
+    <string name="account_remove">Remove</string>
+    <string name="account_remove_confirm_title">Remove account?</string>
+    <string name="account_remove_confirm_message">Saved credentials for %1$s will be removed from this device; sign in again to use it.</string>
+    <string name="account_saved_accounts">Saved accounts (tap to switch)</string>
     <string name="account_logout_confirm_title">退出登录？</string>
     <string name="account_logout_confirm_message">退出后将无法使用收藏、书单与下载功能。</string>
     <string name="history_title">浏览历史</string>

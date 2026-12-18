@@ -84,6 +84,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -108,6 +109,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import io.github.minglaiyo.zlibx.R
+import io.github.minglaiyo.zlibx.core.common.BookLanguages
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
@@ -123,7 +125,9 @@ import io.github.minglaiyo.zlibx.feature.detail.ui.DetailStatus
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadEntity
 import io.github.minglaiyo.zlibx.feature.search.data.EapiBookJson
+import io.github.minglaiyo.zlibx.feature.detail.domain.BookCategoryNames
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -160,6 +164,8 @@ fun DetailScreen(
     onOpenRelatedBooklists: (href: String) -> Unit = {},
     onSearchQuery: (query: String, field: String) -> Unit = { _, _ -> },
     onSearchCategory: (category: String) -> Unit = {},
+    onOpenCategory: (categoryId: String, name: String) -> Unit = { _, _ -> },
+    onSearchFilters: (query: String, filters: SearchFilters) -> Unit = { _, _ -> },
     onReadOnline: (url: String, title: String) -> Unit = { _, _ -> },
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
@@ -260,6 +266,8 @@ fun DetailScreen(
                     onOpenRelatedBooklists = onOpenRelatedBooklists,
                     onSearchQuery = onSearchQuery,
                     onSearchCategory = onSearchCategory,
+                    onOpenCategory = onOpenCategory,
+                    onSearchFilters = onSearchFilters,
                     onLongPressCover = { hdCover = it },
                     onAddBooklist = { showAddBooklist = true },
                 )
@@ -480,6 +488,8 @@ private fun DetailBody(
     onOpenRelatedBooklists: (href: String) -> Unit,
     onSearchQuery: (query: String, field: String) -> Unit,
     onSearchCategory: (category: String) -> Unit,
+    onOpenCategory: (categoryId: String, name: String) -> Unit,
+    onSearchFilters: (query: String, filters: SearchFilters) -> Unit,
     onLongPressCover: (String) -> Unit,
     onAddBooklist: () -> Unit,
 ) {
@@ -508,6 +518,8 @@ private fun DetailBody(
                     book = book,
                     onOpenAuthor = onOpenAuthor,
                     onSearchCategory = onSearchCategory,
+                    onOpenCategory = onOpenCategory,
+                    onSearchFilters = onSearchFilters,
                 )
             }
             book.description?.takeIf { it.isNotBlank() }?.let { description ->
@@ -738,6 +750,8 @@ private fun HeadingSection(
     book: BookDetail,
     onOpenAuthor: (author: String) -> Unit,
     onSearchCategory: (category: String) -> Unit,
+    onOpenCategory: (categoryId: String, name: String) -> Unit,
+    onSearchFilters: (query: String, filters: SearchFilters) -> Unit,
 ) {
     var titleExpanded by remember(book.id) { mutableStateOf(false) }
     Column(
@@ -785,14 +799,36 @@ private fun HeadingSection(
                     .padding(vertical = 4.dp, horizontal = 4.dp),
             )
         }
-        // 首屏标签只留有效项：格式 / 大小（年份、分类进出版信息，
-        // 不在首屏重复）；缺失或为 0 的不显示。
+        // 首屏标签（对照原版：格式 / 大小 / 年份 / 分类，另补语言、页数）。
+        // 缺失或为 0 的不显示；格式/年份/语言/分类可点跳搜索。
+        val isZhLocale = LocalConfiguration.current.locales[0].language == "zh"
+        val pagesLabel = book.pages?.takeIf { it > 0 }
+            ?.let { "$it " + stringResource(R.string.detail_pages_unit) }
         val tags = buildList {
-            book.extension?.takeIf { it.isNotBlank() }
-                ?.let { add(Tag(it.uppercase(Locale.ROOT), null)) }
+            book.extension?.takeIf { it.isNotBlank() }?.let { ext ->
+                add(Tag(ext.uppercase(Locale.ROOT), filters = SearchFilters(extension = ext.lowercase(Locale.ROOT))))
+            }
             (book.filesizeString?.takeIf { it.isNotBlank() }
                 ?: book.filesizeBytes?.takeIf { it > 0 }?.let(EapiBookJson::formatFileSize))
-                ?.let { add(Tag(it, null)) }
+                ?.let { add(Tag(it)) }
+            book.year?.takeIf { it > 0 }?.let { year ->
+                add(Tag(year.toString(), filters = SearchFilters(yearFrom = year, yearTo = year)))
+            }
+            book.categories.firstOrNull()?.takeIf { it.isNotBlank() }?.let { cat ->
+                val catId = book.categoryIds.firstOrNull()
+                add(
+                    Tag(
+                        BookCategoryNames.localize(catId, cat, isZhLocale),
+                        category = cat,
+                        categoryId = catId,
+                    ),
+                )
+            }
+            book.language?.takeIf { it.isNotBlank() }?.let { raw ->
+                val label = BookLanguages.localized(raw) ?: raw
+                add(Tag(label, filters = SearchFilters(language = raw.trim().lowercase(Locale.ROOT))))
+            }
+            pagesLabel?.let { add(Tag(it)) }
         }
         if (tags.isNotEmpty()) {
             // 作者文字下内边距 4dp + 8dp = 作者→标签 12dp。
@@ -802,17 +838,23 @@ private fun HeadingSection(
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.Sm),
             ) {
                 tags.forEach { tag ->
+                    val clickable = tag.filters != null || tag.category != null
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.clickable(enabled = tag.category != null) {
-                            tag.category?.let(onSearchCategory)
+                        modifier = Modifier.clickable(enabled = clickable) {
+                            when {
+                                tag.categoryId != null ->
+                                    onOpenCategory(tag.categoryId.toString(), tag.label)
+                                tag.category != null -> onSearchCategory(tag.category)
+                                tag.filters != null -> onSearchFilters("", tag.filters)
+                            }
                         },
                     ) {
                         Text(
                             text = tag.label,
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                            color = if (tag.category != null) {
+                            color = if (clickable) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -881,9 +923,15 @@ private fun InfoSection(
 ) {
     val pages = book.pages?.takeIf { it > 0 }?.toString()
     val year = book.year?.takeIf { it > 0 }?.toString()
-    val language = book.language?.takeIf { it.isNotBlank() }?.let(::localizedLanguage)
+    val language = book.language?.takeIf { it.isNotBlank() }?.let { BookLanguages.localized(it) }
     val publisher = book.publisher?.takeIf { it.isNotBlank() }
-    val categories = book.categories.takeIf { it.isNotEmpty() }?.joinToString(" / ")
+    val isZh = LocalConfiguration.current.locales[0].language == "zh"
+    val categories = book.categories.takeIf { it.isNotEmpty() }
+        ?.let { list ->
+            list.mapIndexed { i, name ->
+                BookCategoryNames.localize(book.categoryIds.getOrNull(i), name, isZh)
+            }
+        }?.joinToString(" / ")
     val hasInfo = listOf(
         pages, book.series, book.edition, publisher, year, language,
         book.isbn10, book.isbn13, categories,
@@ -912,38 +960,6 @@ private fun InfoSection(
 }
 
 /** 语言名/代码本地化：Chinese/zh → 中文；认不出的原样返回。 */
-private fun localizedLanguage(raw: String): String {
-    val key = raw.trim().lowercase(Locale.ROOT)
-    val mapped = when (key) {
-        "chinese", "zh", "zh-cn", "zh-tw", "zh-hans", "zh-hant", "chi", "zho", "中文" -> "中文"
-        "english", "en", "eng" -> "英语"
-        "japanese", "ja", "jpn" -> "日语"
-        "korean", "ko", "kor" -> "韩语"
-        "french", "fr", "fra", "fre" -> "法语"
-        "german", "de", "deu", "ger" -> "德语"
-        "spanish", "es", "spa" -> "西班牙语"
-        "russian", "ru", "rus" -> "俄语"
-        "italian", "it", "ita" -> "意大利语"
-        "portuguese", "pt", "por" -> "葡萄牙语"
-        "arabic", "ar", "ara" -> "阿拉伯语"
-        "hindi", "hi", "hin" -> "印地语"
-        "dutch", "nl", "nld", "dut" -> "荷兰语"
-        "polish", "pl", "pol" -> "波兰语"
-        "turkish", "tr", "tur" -> "土耳其语"
-        "ukrainian", "uk", "ukr" -> "乌克兰语"
-        "vietnamese", "vi", "vie" -> "越南语"
-        "thai", "th", "tha" -> "泰语"
-        "indonesian", "id", "ind" -> "印度尼西亚语"
-        else -> null
-    }
-    if (mapped != null) return mapped
-    // 两三字母代码交给 Locale 显示名兜底（如 sv → 瑞典语）。
-    if (key.length in 2..3 && key.all { it.isLetter() }) {
-        val display = Locale.forLanguageTag(key).getDisplayLanguage(Locale.CHINESE)
-        if (display.isNotBlank() && !display.equals(key, ignoreCase = true)) return display
-    }
-    return raw.trim()
-}
 
 /**
  * 相似书籍：有封面数据时横向书籍列表（点书进其详情，标题行
@@ -1232,7 +1248,13 @@ private fun HdCoverDialog(cover: String, onDismiss: () -> Unit) {
     }
 }
 
-private data class Tag(val label: String, val category: String?)
+/** 首屏标签：filters 非空可点跳搜索（空词+过滤浏览）；category 走分类关键词搜索。 */
+private data class Tag(
+    val label: String,
+    val filters: SearchFilters? = null,
+    val category: String? = null,
+    val categoryId: Int? = null,
+)
 
 @Composable
 private fun InfoRow(labelRes: Int, value: String?) {
