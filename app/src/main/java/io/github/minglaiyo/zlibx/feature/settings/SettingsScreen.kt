@@ -87,6 +87,7 @@ import io.github.minglaiyo.zlibx.core.datastore.ThemeMode
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppRadius
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
+import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
 import io.github.minglaiyo.zlibx.core.designsystem.components.SettingsSection
 
 @Composable
@@ -258,7 +259,8 @@ fun SettingsContent(
                 InfoRow(title = stringResource(R.string.settings_stage))
             }
 
-            Spacer(Modifier.height(AppSpacing.Huge))
+            // 底部避让悬浮胶囊（Rail 模式为 0）：最后一组能完整滚到胶囊上方。
+            Spacer(Modifier.height(AppSpacing.Huge + LocalFloatingNavBottomPadding.current))
         }
     }
 }

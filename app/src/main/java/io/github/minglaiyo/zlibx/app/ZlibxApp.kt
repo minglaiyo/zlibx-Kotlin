@@ -84,6 +84,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.window.layout.WindowMetricsCalculator
 import io.github.minglaiyo.zlibx.core.designsystem.AppSizes
+import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
 import io.github.minglaiyo.zlibx.core.ui.LocalAnimatedContentScope
 import io.github.minglaiyo.zlibx.core.ui.LocalSharedCoverClickState
 import io.github.minglaiyo.zlibx.core.ui.LocalSharedKeyRegistry
@@ -204,26 +205,69 @@ fun ZlibxApp() {
                 widthDp >= AppSizes.RailBreakpointDp && heightDp >= 480f
             } ?: (maxWidth >= AppSizes.RailBreakpointDp.dp)
 
-            Row(modifier = Modifier.fillMaxSize()) {
-                if (useRail && showNavigation) {
-                    AppNavigationRail(
-                        currentDestination = currentDestination,
-                        onNavigate = { destination ->
-                            navController.navigateToTopLevel(destination)
-                        },
-                    )
-                }
+            // 悬浮底栏避让下发：手机模式顶层页滚动内容底部预留
+            // 胶囊高+间距+呼吸距；Rail 模式无胶囊，避让为 0。
+            CompositionLocalProvider(
+                LocalFloatingNavBottomPadding provides
+                    if (useRail) 0.dp else AppSizes.FloatingNavContentClearance,
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (useRail && showNavigation) {
+                        AppNavigationRail(
+                            currentDestination = currentDestination,
+                            onNavigate = { destination ->
+                                navController.navigateToTopLevel(destination)
+                            },
+                        )
+                    }
 
-                Scaffold(
-                    modifier = Modifier.weight(1f),
-                    containerColor = MaterialTheme.colorScheme.background,
-                    // 沉浸式：顶部不消费 inset，页面内容与透明顶栏直接延伸到
-                    // 状态栏下方；底部保留系统导航栏与左右安全区。
-                    contentWindowInsets = WindowInsets.systemBars.only(
-                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
-                    ),
-                    bottomBar = {
-                        if (!useRail && showNavigation) {
+                    // 真悬浮：Scaffold 不再用 bottomBar 占位，内容全高
+                    // 铺满（仅扣系统导航栏 inset），胶囊叠在内容之上，
+                    // 内容从胶囊下方透出滚动。
+                    Box(modifier = Modifier.weight(1f)) {
+                        Scaffold(
+                            modifier = Modifier.fillMaxSize(),
+                            containerColor = MaterialTheme.colorScheme.background,
+                            // 沉浸式：顶部不消费 inset，页面内容与透明顶栏直接延伸到
+                            // 状态栏下方；底部保留系统导航栏与左右安全区。
+                            contentWindowInsets = WindowInsets.systemBars.only(
+                                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                            ),
+                        ) { innerPadding ->
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                // 共享元素层包住 NavHost（顺序不可反：目的地 content
+                                // 必须在 SharedTransitionLayout 内才能配对 bounds）；
+                                // receiver 经 CompositionLocal 下发给封面组件。
+                                SharedTransitionLayout {
+                                    CompositionLocalProvider(
+                                        LocalSharedTransitionScope provides this,
+                                    ) {
+                                        AppNavHost(
+                                            navController = navController,
+                                            modifier = Modifier
+                                                .widthIn(max = AppSizes.ContentMaxWidth)
+                                                .padding(innerPadding),
+                                            openDetail = openDetail,
+                                            openBooklist = openBooklist,
+                                            openBooklistCard = openBooklistCard,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                    // 胶囊叠层：左右 16dp、底部系统导航栏 inset + 12dp
+                    // （AppBottomNavigationBar 内部 navigationBarsPadding
+                    // + bottom 12dp），无整条不透明背景带。
+                    if (!useRail && showNavigation) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(),
+                        ) {
                             AppBottomNavigationBar(
                                 currentDestination = currentDestination,
                                 onNavigate = { destination ->
@@ -231,30 +275,7 @@ fun ZlibxApp() {
                                 },
                             )
                         }
-                    },
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        // 共享元素层包住 NavHost（顺序不可反：目的地 content
-                        // 必须在 SharedTransitionLayout 内才能配对 bounds）；
-                        // receiver 经 CompositionLocal 下发给封面组件。
-                        SharedTransitionLayout {
-                            CompositionLocalProvider(
-                                LocalSharedTransitionScope provides this,
-                            ) {
-                                AppNavHost(
-                                    navController = navController,
-                                    modifier = Modifier
-                                        .widthIn(max = AppSizes.ContentMaxWidth)
-                                        .padding(innerPadding),
-                                    openDetail = openDetail,
-                                    openBooklist = openBooklist,
-                                    openBooklistCard = openBooklistCard,
-                                )
-                            }
-                        }
+                    }
                     }
                 }
             }
@@ -326,13 +347,13 @@ private fun AppBottomNavigationBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp)
-            .padding(top = 4.dp, bottom = 12.dp),
+            .padding(bottom = AppSizes.FloatingNavBottomMargin),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp),
+                .height(AppSizes.FloatingNavHeight),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,

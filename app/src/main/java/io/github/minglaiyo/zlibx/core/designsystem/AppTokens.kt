@@ -1,6 +1,7 @@
 package io.github.minglaiyo.zlibx.core.designsystem
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
@@ -69,7 +70,24 @@ object AppSizes {
     val RailBreakpointDp = 600
     /** 触发 PermanentDrawer 的窗口宽度下限。 */
     val DrawerBreakpointDp = 840
+    /** 悬浮胶囊底栏高度。 */
+    val FloatingNavHeight = 64.dp
+    /** 悬浮胶囊底栏距系统导航栏 inset 的间距。 */
+    val FloatingNavBottomMargin = 12.dp
+    /**
+     * 顶层页可滚动内容需预留的底部避让：胶囊高 + 底部间距 + 16dp
+     * 呼吸距。内容区本身已扣掉系统导航栏 inset（Scaffold
+     * contentWindowInsets 含 Bottom），故此处不含 inset。
+     */
+    val FloatingNavContentClearance = FloatingNavHeight + FloatingNavBottomMargin + 16.dp
 }
+
+/**
+ * 悬浮底栏底部避让（由 ZlibxApp 下发）：手机模式为
+ * [AppSizes.FloatingNavContentClearance]，Rail 宽屏模式为 0。
+ * 仅四个顶层页的可滚动内容消费，二级页不受影响。
+ */
+val LocalFloatingNavBottomPadding = compositionLocalOf { 0.dp }
 
 /** 应用统一 Shapes，注入 MaterialTheme（克制圆角阶梯）。 */
 val AppShapes = Shapes(

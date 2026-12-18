@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
+import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.ui.BookCover
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadEntity
@@ -202,8 +203,9 @@ private fun ActiveList(
                 Text(stringResource(R.string.library_retry_all, failedCount))
             }
         }
+        val floatingNavPadding = LocalFloatingNavBottomPadding.current
         LazyColumn(
-            contentPadding = PaddingValues(vertical = 8.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + floatingNavPadding),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
         ) {
             items(items, key = { it.id }) { item ->
@@ -250,8 +252,9 @@ private fun CompletedList(
         }
     }
 
+    val floatingNavPadding = LocalFloatingNavBottomPadding.current
     LazyColumn(
-        contentPadding = PaddingValues(vertical = 8.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + floatingNavPadding),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
     ) {
         groups.forEach { (labelRes, groupItems) ->
