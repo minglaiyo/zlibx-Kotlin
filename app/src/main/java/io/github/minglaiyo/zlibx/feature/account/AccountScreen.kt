@@ -366,14 +366,13 @@ private fun LoggedInContent(
         ProfileHeroCard(session = session, busy = authUi.busy || busySwitching)
 
         // 切换账号：本机保存的多个账号一键换登录（凭据不重新输入）。
-        if (accounts.size > 1 || showAddAccount || accounts.any { it.userId != session.userId }) {
-            EntryCard(
-                icon = Icons.Filled.ManageAccounts,
-                title = stringResource(R.string.account_switch),
-                summary = stringResource(R.string.account_switch_summary),
-                onClick = { showSwitchSheet = true },
-            )
-        }
+        // 已登录时恒显示——它是「添加账号」的唯一入口，仅有一个账号时也要能从这里添加。
+        EntryCard(
+            icon = Icons.Filled.ManageAccounts,
+            title = stringResource(R.string.account_switch),
+            summary = stringResource(R.string.account_switch_summary),
+            onClick = { showSwitchSheet = true },
+        )
 
         if (showAddAccount) {
             Surface(
