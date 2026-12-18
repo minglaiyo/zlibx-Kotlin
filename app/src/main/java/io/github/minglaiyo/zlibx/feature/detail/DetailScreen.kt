@@ -799,11 +799,9 @@ private fun HeadingSection(
                     .padding(vertical = 4.dp, horizontal = 4.dp),
             )
         }
-        // 首屏标签（对照原版：格式 / 大小 / 年份 / 分类，另补语言、页数）。
-        // 缺失或为 0 的不显示；格式/年份/语言/分类可点跳搜索。
+        // 首屏标签：格式 / 大小 / 年份 / 分类（语言、页数在出版信息里，不重复）。
+        // 缺失或为 0 的不显示；格式/年份/分类可点跳搜索。
         val isZhLocale = LocalConfiguration.current.locales[0].language == "zh"
-        val pagesLabel = book.pages?.takeIf { it > 0 }
-            ?.let { "$it " + stringResource(R.string.detail_pages_unit) }
         val tags = buildList {
             book.extension?.takeIf { it.isNotBlank() }?.let { ext ->
                 add(Tag(ext.uppercase(Locale.ROOT), filters = SearchFilters(extension = ext.lowercase(Locale.ROOT))))
@@ -824,11 +822,6 @@ private fun HeadingSection(
                     ),
                 )
             }
-            book.language?.takeIf { it.isNotBlank() }?.let { raw ->
-                val label = BookLanguages.localized(raw) ?: raw
-                add(Tag(label, filters = SearchFilters(language = raw.trim().lowercase(Locale.ROOT))))
-            }
-            pagesLabel?.let { add(Tag(it)) }
         }
         if (tags.isNotEmpty()) {
             // 作者文字下内边距 4dp + 8dp = 作者→标签 12dp。
@@ -925,16 +918,10 @@ private fun InfoSection(
     val year = book.year?.takeIf { it > 0 }?.toString()
     val language = book.language?.takeIf { it.isNotBlank() }?.let { BookLanguages.localized(it) }
     val publisher = book.publisher?.takeIf { it.isNotBlank() }
-    val isZh = LocalConfiguration.current.locales[0].language == "zh"
-    val categories = book.categories.takeIf { it.isNotEmpty() }
-        ?.let { list ->
-            list.mapIndexed { i, name ->
-                BookCategoryNames.localize(book.categoryIds.getOrNull(i), name, isZh)
-            }
-        }?.joinToString(" / ")
+    // 分类已在首屏标签显示，出版信息不重复。
     val hasInfo = listOf(
         pages, book.series, book.edition, publisher, year, language,
-        book.isbn10, book.isbn13, categories,
+        book.isbn10, book.isbn13,
     ).any { !it.isNullOrBlank() }
     if (!hasInfo) return
     Column(
@@ -955,7 +942,6 @@ private fun InfoSection(
         InfoRow(R.string.detail_info_language, language)
         InfoRow(R.string.detail_info_isbn10, book.isbn10)
         InfoRow(R.string.detail_info_isbn13, book.isbn13)
-        InfoRow(R.string.detail_info_categories, categories)
     }
 }
 
