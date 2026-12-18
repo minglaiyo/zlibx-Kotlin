@@ -21,7 +21,7 @@ import javax.inject.Singleton
 @Singleton
 class EncryptedSessionStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) : SessionStore {
+) : SessionStore, MultiAccountStore {
 
     private val prefs: SharedPreferences by lazy {
         val masterKey = MasterKey.Builder(context)
@@ -68,6 +68,11 @@ class EncryptedSessionStore @Inject constructor(
         accountsState.value = accounts
         prefs.edit().putString(Keys.KEY_ACCOUNTS, AccountCodec.encode(accounts)).apply()
     }
+
+    // 备份层的多账号探测接口：直接映射到已有的账号列表实现。
+    override val savedAccounts: Flow<List<SessionSnapshot>> get() = accounts
+
+    override suspend fun saveSavedAccounts(accounts: List<SessionSnapshot>) = saveAccounts(accounts)
 
     private fun load(): SessionSnapshot? {
         val userId = prefs.getString(Keys.KEY_USER_ID, null) ?: return null
