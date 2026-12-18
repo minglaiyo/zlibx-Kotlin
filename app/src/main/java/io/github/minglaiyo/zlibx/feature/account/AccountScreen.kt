@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.ManageHistory
 import androidx.compose.material.icons.filled.PersonAddAlt1
 import androidx.compose.material.icons.filled.RateReview
@@ -363,14 +362,10 @@ private fun LoggedInContent(
             .padding(top = AppSpacing.Lg, bottom = AppSpacing.XxL + floatingNavPadding),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
     ) {
-        ProfileHeroCard(session = session, busy = authUi.busy || busySwitching)
-
-        // 切换账号：本机保存的多个账号一键换登录（凭据不重新输入）。
-        // 已登录时恒显示——它是「添加账号」的唯一入口，仅有一个账号时也要能从这里添加。
-        EntryCard(
-            icon = Icons.Filled.ManageAccounts,
-            title = stringResource(R.string.account_switch),
-            summary = stringResource(R.string.account_switch_summary),
+        // 点头像卡直接打开「切换账号」弹层（列表 + 添加账号），不再单独占一张入口卡。
+        ProfileHeroCard(
+            session = session,
+            busy = authUi.busy || busySwitching,
             onClick = { showSwitchSheet = true },
         )
 
@@ -679,11 +674,13 @@ private fun SavedAccountRow(
 
 /** 资料 hero 卡：渐变底 + 首字母头像 + 昵称/邮箱 + 今日剩余下载 chip。 */
 @Composable
-private fun ProfileHeroCard(session: SessionSnapshot, busy: Boolean) {
+private fun ProfileHeroCard(session: SessionSnapshot, busy: Boolean, onClick: (() -> Unit)? = null) {
     val isDark = MaterialTheme.colorScheme.background.luminanceCompat() < 0.5f
     Surface(
         shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it },
     ) {
         Box(
             modifier = Modifier
@@ -734,6 +731,12 @@ private fun ProfileHeroCard(session: SessionSnapshot, busy: Boolean) {
                             )
                         }
                     }
+                    Spacer(Modifier.weight(1f))
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 session.downloadsLeft?.let { left ->
                     Surface(
