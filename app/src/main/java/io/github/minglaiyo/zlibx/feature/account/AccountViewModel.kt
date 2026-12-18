@@ -33,7 +33,7 @@ data class AccountAuthUiState(
 @HiltViewModel
 class AccountViewModel @Inject constructor(
     private val authRepository: AuthRepository,
-    sessionManager: SessionManager,
+    private val sessionManager: SessionManager,
 ) : ViewModel() {
 
     /** 登录态（来自会话仓库的持久化快照）。 */
@@ -43,6 +43,18 @@ class AccountViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = sessionManager.current(),
         )
+
+    /** 本机保存的全部账号（含当前，最近使用在前），供切换账号。 */
+    val accounts: StateFlow<List<SessionSnapshot>> = sessionManager.accountsFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList(),
+        )
+
+    /** 切换账号是否进行中（切完会复验刷新额度）。 */
+    private val _switching = MutableStateFlow(false)
+    val switching: StateFlow<Boolean> = _switching.asStateFlow()
 
     private val _authUi = MutableStateFlow(AccountAuthUiState())
     val authUi: StateFlow<AccountAuthUiState> = _authUi.asStateFlow()
@@ -92,6 +104,25 @@ class AccountViewModel @Inject constructor(
 
     fun logout() {
         viewModelScope.launch { authRepository.logout() }
+    }
+
+    /**
+     * 切换到已保存账号：凭据直接来自本地（不重新登录），切换后
+     * best-effort 复验刷新资料与额度；网络失败不打扰（下次进页再刷）。
+     */
+    fun switchTo(account: SessionSnapshot) {
+        if (_switching.value) return
+        viewModelScope.launch {
+            _switching.value = true
+            runCatching { sessionManager.switchTo(account.userId) }
+            authRepository.revalidate()
+            _switching.value = false
+        }
+    }
+
+    /** 移除一个已保存账号（非当前登录）；当前账号走 [logout]。 */
+    fun removeAccount(account: SessionSnapshot) {
+        viewModelScope.launch { sessionManager.removeAccount(account.userId) }
     }
 
     private fun AppError.userMessage(): String = when (this) {

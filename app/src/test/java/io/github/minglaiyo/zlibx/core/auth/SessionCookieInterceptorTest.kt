@@ -26,9 +26,14 @@ class SessionCookieInterceptorTest {
 
     private class FakeSessionStore : SessionStore {
         val state = MutableStateFlow<SessionSnapshot?>(null)
+        val accountsState = MutableStateFlow<List<SessionSnapshot>>(emptyList())
         override val session: Flow<SessionSnapshot?> = state
+        override val accounts: Flow<List<SessionSnapshot>> = accountsState
         override suspend fun save(session: SessionSnapshot?) {
             state.value = session
+        }
+        override suspend fun saveAccounts(accounts: List<SessionSnapshot>) {
+            accountsState.value = accounts
         }
     }
 

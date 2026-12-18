@@ -42,9 +42,14 @@ class AuthRepositoryTest {
 
     private class FakeSessionStore : SessionStore {
         val flow = MutableStateFlow<SessionSnapshot?>(null)
+        val accountsFlow = MutableStateFlow<List<SessionSnapshot>>(emptyList())
         override val session = flow
+        override val accounts = accountsFlow
         override suspend fun save(session: SessionSnapshot?) {
             flow.value = session
+        }
+        override suspend fun saveAccounts(accounts: List<SessionSnapshot>) {
+            accountsFlow.value = accounts
         }
     }
 

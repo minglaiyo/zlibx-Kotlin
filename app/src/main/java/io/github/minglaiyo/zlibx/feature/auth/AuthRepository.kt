@@ -71,9 +71,11 @@ class AuthRepository @Inject constructor(
             }
         }
 
-    /** 登出：清空内存快照与持久化凭据。 */
+    /** 登出：移除当前账号（凭据不再保留），清空内存快照与持久化登录态。 */
     suspend fun logout() {
-        sessionManager.update(null)
+        val userId = sessionManager.current()?.userId
+        sessionManager.logoutCurrent()
+        if (userId != null) sessionManager.removeAccount(userId)
     }
 
     /**

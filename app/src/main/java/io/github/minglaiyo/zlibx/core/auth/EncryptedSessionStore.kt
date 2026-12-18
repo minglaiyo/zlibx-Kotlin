@@ -40,7 +40,13 @@ class EncryptedSessionStore @Inject constructor(
         MutableStateFlow(load())
     }
 
+    private val accountsState: MutableStateFlow<List<SessionSnapshot>> by lazy {
+        MutableStateFlow(loadAccounts())
+    }
+
     override val session: Flow<SessionSnapshot?> get() = state
+
+    override val accounts: Flow<List<SessionSnapshot>> get() = accountsState
 
     override suspend fun save(session: SessionSnapshot?) {
         state.value = session
@@ -58,6 +64,11 @@ class EncryptedSessionStore @Inject constructor(
         }.apply()
     }
 
+    override suspend fun saveAccounts(accounts: List<SessionSnapshot>) {
+        accountsState.value = accounts
+        prefs.edit().putString(Keys.KEY_ACCOUNTS, AccountCodec.encode(accounts)).apply()
+    }
+
     private fun load(): SessionSnapshot? {
         val userId = prefs.getString(Keys.KEY_USER_ID, null) ?: return null
         val userKey = prefs.getString(Keys.KEY_USER_KEY, null) ?: return null
@@ -71,11 +82,15 @@ class EncryptedSessionStore @Inject constructor(
         )
     }
 
+    private fun loadAccounts(): List<SessionSnapshot> =
+        prefs.getString(Keys.KEY_ACCOUNTS, null)?.let { AccountCodec.decode(it) }.orEmpty()
+
     private object Keys {
         const val KEY_USER_ID = "remix_userid"
         const val KEY_USER_KEY = "remix_userkey"
         const val KEY_EMAIL = "email"
         const val KEY_NAME = "name"
         const val KEY_DOWNLOADS_LEFT = "downloads_left"
+        const val KEY_ACCOUNTS = "accounts_json"
     }
 }
