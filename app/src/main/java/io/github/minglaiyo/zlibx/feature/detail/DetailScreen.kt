@@ -925,9 +925,9 @@ private fun InfoSection(
     val year = book.year?.takeIf { it > 0 }?.toString()
     val language = book.language?.takeIf { it.isNotBlank() }?.let { BookLanguages.localized(it) }
     val publisher = book.publisher?.takeIf { it.isNotBlank() }
+    val isZh = LocalConfiguration.current.locales[0].language == "zh"
     val categories = book.categories.takeIf { it.isNotEmpty() }
         ?.let { list ->
-            val isZh = LocalConfiguration.current.locales[0].language == "zh"
             list.mapIndexed { i, name ->
                 BookCategoryNames.localize(book.categoryIds.getOrNull(i), name, isZh)
             }
