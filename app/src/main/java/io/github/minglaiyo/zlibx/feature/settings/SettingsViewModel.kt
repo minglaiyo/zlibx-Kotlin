@@ -150,6 +150,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setDynamicColor(enabled) }
     }
 
+    fun setBookGridMode(grid: Boolean) {
+        viewModelScope.launch { settingsRepository.setBookGridMode(grid) }
+    }
+
     fun setWifiOnlyDownloads(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setWifiOnlyDownloads(enabled) }
     }

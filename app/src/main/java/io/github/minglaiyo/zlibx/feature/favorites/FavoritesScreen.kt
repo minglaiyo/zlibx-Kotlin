@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.minglaiyo.zlibx.R
+import io.github.minglaiyo.zlibx.feature.settings.SettingsViewModel
 import io.github.minglaiyo.zlibx.core.common.userFacingText
 import io.github.minglaiyo.zlibx.core.designsystem.components.AppTopBar
 import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
@@ -65,7 +66,8 @@ fun FavoritesScreen(
     viewModel: FavoritesViewModel = hiltViewModel(),
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
-    var gridMode by remember { mutableStateOf(true) }
+    val settingsViewModel: SettingsViewModel = hiltViewModel()
+    val gridMode = settingsViewModel.uiState.collectAsStateWithLifecycle().value.bookGridMode
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
         rememberTopAppBarState(),
     )
@@ -79,7 +81,7 @@ fun FavoritesScreen(
                 onBack = onBack,
                 scrollBehavior = scrollBehavior,
                 actions = {
-                    IconButton(onClick = { gridMode = !gridMode }) {
+                    IconButton(onClick = { settingsViewModel.setBookGridMode(!gridMode) }) {
                         Icon(
                             if (gridMode) Icons.Filled.ViewList else Icons.Filled.GridView,
                             contentDescription = stringResource(R.string.favorites_toggle_layout),
