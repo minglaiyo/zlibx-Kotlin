@@ -2,130 +2,97 @@ package io.github.minglaiyo.zlibx.app
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import io.github.minglaiyo.zlibx.core.datastore.PageTransitionStyle
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import kotlin.math.roundToInt
 
 /**
- * 统一页面转场策略（设置页可切换风格，实时生效）。
+ * 页面转场：安卓原生 MD3 风格，全应用只有这一套。
  *
- * 四种风格都是整套策略，前进 / 返回 / 手势 seek 全部对齐：
- * - [PageTransitionStyle.INSTANT]：双向 [EnterTransition.None]，零转场开销；
- * - [PageTransitionStyle.SLIDE]：借鉴 MyGoolApk 的分层滑动（只动
- *   translationX，不碰 alpha / scale / clip，也不做离屏圆角裁剪）。
- *   前进新页从右滑入（100%→0），下层页向左退 22%（视差）并压暗 10%；
- *   返回当前页向右滑出（0→100%），下层页从 -22% 滑回原位、压暗淡出。
- *   位移方向与系统预测性返回手势完全一致，手势进度直接映射为滑动进度；
- * - [PageTransitionStyle.FADE]：双向交叉淡化，无位移缩放；
- * - [PageTransitionStyle.ZOOM]：前进淡入淡出；返回当前页缩小到 92%
- *   退场（无 alpha），上一页静置在下层直接露出。不再叠加全屏圆角
- *   clipping（旧版 page 包装每帧对整页做圆角裁剪，是返回卡顿主因之一）。
+ * 不做横向整页滑动——那是 iOS 的转场语言。这里按安卓官方规范来：
  *
- * 返回（popEnter / popExit）统一为滑动：除「极速（无动画）」外，无论
- * 前进选哪种风格，返回都按滑动方向驱动，保证与预测性返回手势一致。
- * 全部导航时长统一 135ms（见 AppMotion.Navigation）。
+ * - **返回手势**：Android Design「Predictive back」对全屏页面的规定。
+ *   当前页缩到 90% 并淡出，在手势进度 35% 处完全消失；上一页从 110%
+ *   缩回原尺寸、从 35% 处开始淡入（fade through）。松手提交就继续做完，
+ *   取消手势由 NavHost 沿同一条曲线退回。
+ * - **前进 / 点返回键**（没有手势进度）：同一条时间轴直接播完，所以
+ *   点返回和手势返回看起来是同一个动画。
+ * - **底部导航切换**：MD3 fade through——旧页先淡出，新页从 92% 放大淡入。
+ *
+ * 手势进度是按整条转场时间轴的百分比驱动的（NavHost 对转场调
+ * `seekTo(progress)`，每个动画在「进度 × 总时长」这个时间点求值），所以
+ * 35% 的交换点用时长表达：退场淡出只占总时长的 35%，入场淡入延迟到
+ * 35% 再开始。
  *
  * 转场封装在导航层，升级导航库时只需改这里。
  */
 object AppTransitions {
 
-    private fun fadeInSpec(durationMillis: Int) = tween<Float>(
-        durationMillis = durationMillis,
-        easing = AppMotion.StandardEasing,
-    )
+    /** 整条页面转场时间轴（毫秒）。 */
+    val DURATION_MILLIS: Int = AppMotion.Navigation.Duration
 
-    private fun fadeOutSpec(durationMillis: Int) = tween<Float>(
-        durationMillis = durationMillis,
-        easing = AppMotion.StandardEasing,
-    )
+    /** 退场页淡出结束、入场页淡入开始的时间点：总时长的 35%（规范值）。 */
+    val SWAP_MILLIS: Int = (DURATION_MILLIS * AppMotion.Navigation.SwapFraction).roundToInt()
 
-    /** 下层页被覆盖时的视差位移（占页宽比例）：向左退 22%。 */
-    const val COVERED_SHIFT_FRACTION: Float = -0.22f
+    /** 离开的页面缩到这个比例（规范：Exit Scale 100% → 90%）。 */
+    const val EXIT_SCALE: Float = 0.9f
 
-    /** 下层页被覆盖时的压暗遮罩不透明度（MyGoolApk 同款 black/10）。 */
-    const val COVERED_SCRIM_ALPHA: Float = 0.10f
+    /** 到达的页面从这个比例落回原尺寸（规范：Enter Scale 110% → 100%）。 */
+    const val ENTER_SCALE: Float = 1.1f
 
-    private fun slideIn(fraction: Float, durationMillis: Int, easing: Easing) =
-        slideInHorizontally(
-            animationSpec = tween(durationMillis = durationMillis, easing = easing),
-            initialOffsetX = { fullWidth -> (fullWidth * fraction).roundToInt() },
+    /** 底部导航切换时，到达的页面从这个比例放大到原尺寸（MD3 fade through）。 */
+    const val TOP_LEVEL_ENTER_SCALE: Float = 0.92f
+
+    private val easing = AppMotion.PredictiveBackEasing
+
+    /** 到达的页面：从 110% 落回原尺寸，淡入从交换点开始。 */
+    fun enter(): EnterTransition =
+        fadeIn(
+            animationSpec = tween(
+                durationMillis = DURATION_MILLIS - SWAP_MILLIS,
+                delayMillis = SWAP_MILLIS,
+                easing = easing,
+            ),
+        ) + scaleIn(
+            animationSpec = tween(durationMillis = DURATION_MILLIS, easing = easing),
+            initialScale = ENTER_SCALE,
         )
 
-    private fun slideOut(fraction: Float, durationMillis: Int, easing: Easing) =
-        slideOutHorizontally(
-            animationSpec = tween(durationMillis = durationMillis, easing = easing),
-            targetOffsetX = { fullWidth -> (fullWidth * fraction).roundToInt() },
-        )
-
-    /** 前进进入：新页进入。 */
-    fun forwardEnter(style: PageTransitionStyle): EnterTransition = when (style) {
-        PageTransitionStyle.INSTANT -> EnterTransition.None
-        // 新页从右侧整页滑入（100%→0），盖住下层页。
-        PageTransitionStyle.SLIDE -> slideIn(
-            fraction = 1f,
-            durationMillis = AppMotion.Navigation.Forward,
-            easing = AppMotion.PopEasing,
-        )
-        PageTransitionStyle.FADE, PageTransitionStyle.ZOOM ->
-            fadeIn(fadeInSpec(AppMotion.Navigation.Forward))
-    }
-
-    /** 前进离开：旧页退出。 */
-    fun forwardExit(style: PageTransitionStyle): ExitTransition = when (style) {
-        PageTransitionStyle.INSTANT -> ExitTransition.None
-        // 旧页不滑走，只向左退 22% 作视差并衬在新页下方。
-        PageTransitionStyle.SLIDE -> slideOut(
-            fraction = COVERED_SHIFT_FRACTION,
-            durationMillis = AppMotion.Navigation.Forward,
-            easing = AppMotion.PopEasing,
-        )
-        PageTransitionStyle.FADE, PageTransitionStyle.ZOOM ->
-            fadeOut(fadeOutSpec(AppMotion.Navigation.Forward))
-    }
-
-    /** 返回进入：上一页从 -22% 视差位滑回原位（除极速外统一滑动）。 */
-    fun popEnter(style: PageTransitionStyle): EnterTransition =
-        if (style == PageTransitionStyle.INSTANT) {
-            EnterTransition.None
-        } else {
-            slideIn(
-                fraction = COVERED_SHIFT_FRACTION,
-                durationMillis = AppMotion.Navigation.Pop,
-                easing = AppMotion.PopEasing,
+    /** 离开的页面：缩到 90%，淡出在交换点完成。 */
+    fun exit(): ExitTransition =
+        fadeOut(animationSpec = tween(durationMillis = SWAP_MILLIS, easing = easing)) +
+            scaleOut(
+                animationSpec = tween(durationMillis = DURATION_MILLIS, easing = easing),
+                targetScale = EXIT_SCALE,
             )
-        }
 
-    /** 返回离开：当前页向右整页滑出（除极速外统一滑动）。 */
-    fun popExit(style: PageTransitionStyle): ExitTransition =
-        if (style == PageTransitionStyle.INSTANT) {
-            ExitTransition.None
-        } else {
-            slideOut(
-                fraction = 1f,
-                durationMillis = AppMotion.Navigation.Pop,
-                easing = AppMotion.PopEasing,
-            )
-        }
+    /** 底部导航切换：到达的页面在旧页淡出后，从 92% 放大淡入。 */
+    fun topLevelEnter(): EnterTransition =
+        fadeIn(
+            animationSpec = tween(
+                durationMillis = AppMotion.Navigation.TopLevelEnter,
+                delayMillis = AppMotion.Navigation.TopLevelExit,
+                easing = AppMotion.EmphasizedDecelerate,
+            ),
+        ) + scaleIn(
+            animationSpec = tween(
+                durationMillis = AppMotion.Navigation.TopLevelEnter,
+                delayMillis = AppMotion.Navigation.TopLevelExit,
+                easing = AppMotion.EmphasizedDecelerate,
+            ),
+            initialScale = TOP_LEVEL_ENTER_SCALE,
+        )
 
-    /** 顶层切换进入：淡入（极速模式直接切换）。 */
-    fun topLevelEnter(style: PageTransitionStyle): EnterTransition =
-        if (style == PageTransitionStyle.INSTANT) {
-            EnterTransition.None
-        } else {
-            fadeIn(fadeInSpec(AppMotion.Navigation.TopLevel))
-        }
-
-    /** 顶层切换离开：淡出（极速模式直接切换）。 */
-    fun topLevelExit(style: PageTransitionStyle): ExitTransition =
-        if (style == PageTransitionStyle.INSTANT) {
-            ExitTransition.None
-        } else {
-            fadeOut(fadeOutSpec(AppMotion.Navigation.TopLevel))
-        }
+    /** 底部导航切换：旧页先淡出。 */
+    fun topLevelExit(): ExitTransition =
+        fadeOut(
+            animationSpec = tween(
+                durationMillis = AppMotion.Navigation.TopLevelExit,
+                easing = AppMotion.EmphasizedAccelerate,
+            ),
+        )
 }

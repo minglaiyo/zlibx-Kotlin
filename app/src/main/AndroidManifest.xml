@@ -10,8 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- 预测性返回开启（2026-12-18 用户要求加回缩放预览）；
-         pop 转场为纯缩放 + 手势进度圆角裁剪，无 alpha、无 morph。 -->
+    <!-- 预测性返回开启：返回手势进度直接驱动 pop 转场（AppTransitions），
+         按 Android Design 预测性返回规范做缩放 + fade through，不做整页横滑。 -->
     <application
         android:name=".ZlibxApplication"
         android:allowBackup="false"

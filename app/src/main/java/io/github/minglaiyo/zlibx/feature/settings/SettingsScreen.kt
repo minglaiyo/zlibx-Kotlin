@@ -82,7 +82,6 @@ import kotlinx.coroutines.launch
 import io.github.minglaiyo.zlibx.BuildConfig
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.datastore.AppSettings
-import io.github.minglaiyo.zlibx.core.datastore.PageTransitionStyle
 import io.github.minglaiyo.zlibx.core.datastore.ThemeMode
 import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppRadius
@@ -107,7 +106,6 @@ fun SettingsScreen(
         blockedKeywords = blockedKeywords,
         mirrorUi = mirrorUi,
         onThemeModeChange = viewModel::setThemeMode,
-        onTransitionStyleChange = viewModel::setTransitionStyle,
         onDynamicColorChange = viewModel::setDynamicColor,
         onWifiOnlyChange = viewModel::setWifiOnlyDownloads,
         onAddBlockedKeyword = viewModel::addBlockedKeyword,
@@ -131,7 +129,6 @@ fun SettingsContent(
     blockedKeywords: List<String>,
     mirrorUi: io.github.minglaiyo.zlibx.feature.settings.MirrorUiState,
     onThemeModeChange: (ThemeMode) -> Unit,
-    onTransitionStyleChange: (PageTransitionStyle) -> Unit = {},
     onDynamicColorChange: (Boolean) -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onAddBlockedKeyword: (String) -> Unit,
@@ -209,36 +206,6 @@ fun SettingsContent(
                         summary = stringResource(R.string.settings_dynamic_color_summary),
                         checked = settings.dynamicColor,
                         onCheckedChange = onDynamicColorChange,
-                    )
-                }
-            }
-
-            // 页面转场（前进/返回/返回手势统一风格，切换后下次导航生效）
-            SettingsSection(stringResource(R.string.settings_transition_title)) {
-                Column(Modifier.selectableGroup()) {
-                    TransitionOption(
-                        label = stringResource(R.string.settings_transition_slide),
-                        summary = stringResource(R.string.settings_transition_slide_summary),
-                        selected = settings.transitionStyle == PageTransitionStyle.SLIDE,
-                        onSelect = { onTransitionStyleChange(PageTransitionStyle.SLIDE) },
-                    )
-                    TransitionOption(
-                        label = stringResource(R.string.settings_transition_fade),
-                        summary = stringResource(R.string.settings_transition_fade_summary),
-                        selected = settings.transitionStyle == PageTransitionStyle.FADE,
-                        onSelect = { onTransitionStyleChange(PageTransitionStyle.FADE) },
-                    )
-                    TransitionOption(
-                        label = stringResource(R.string.settings_transition_zoom),
-                        summary = stringResource(R.string.settings_transition_zoom_summary),
-                        selected = settings.transitionStyle == PageTransitionStyle.ZOOM,
-                        onSelect = { onTransitionStyleChange(PageTransitionStyle.ZOOM) },
-                    )
-                    TransitionOption(
-                        label = stringResource(R.string.settings_transition_instant),
-                        summary = stringResource(R.string.settings_transition_instant_summary),
-                        selected = settings.transitionStyle == PageTransitionStyle.INSTANT,
-                        onSelect = { onTransitionStyleChange(PageTransitionStyle.INSTANT) },
                     )
                 }
             }
@@ -513,47 +480,6 @@ private fun InfoRow(title: String, summary: String? = null) {
     ) {
         Text(text = title, style = MaterialTheme.typography.bodyLarge)
         if (!summary.isNullOrBlank()) {
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TransitionOption(
-    label: String,
-    summary: String,
-    selected: Boolean,
-    onSelect: () -> Unit,
-) {
-    val background by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = tween(AppMotion.Fast),
-        label = "transitionOptionBackground",
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(AppRadius.Medium))
-            .background(background)
-            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
-            .padding(horizontal = 8.dp, vertical = AppSpacing.Sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Column(Modifier.padding(start = AppSpacing.Sm)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-            )
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodyMedium,

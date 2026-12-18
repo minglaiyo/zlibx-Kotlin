@@ -53,18 +53,6 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `transition style defaults to slide and persists selected style`() = runTest {
-        val repository = DataStoreSettingsRepository(createDataStore())
-        assertEquals(PageTransitionStyle.SLIDE, repository.settings.first().transitionStyle)
-
-        repository.setTransitionStyle(PageTransitionStyle.INSTANT)
-
-        assertEquals(PageTransitionStyle.INSTANT, repository.settings.first().transitionStyle)
-        assertEquals(PageTransitionStyle.ZOOM, PageTransitionStyle.fromKey("zoom"))
-        assertEquals(PageTransitionStyle.SLIDE, PageTransitionStyle.fromKey("unknown"))
-    }
-
-    @Test
     fun `switching back to system is persisted as a key not an ordinal`() = runTest {
         val repository = DataStoreSettingsRepository(createDataStore())
 
