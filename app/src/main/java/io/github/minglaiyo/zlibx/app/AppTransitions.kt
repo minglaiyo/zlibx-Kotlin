@@ -47,11 +47,11 @@ object AppTransitions {
     /** 返回进入：无动画，上一页不透明静置在下层直接露出。 */
     fun popEnter(): EnterTransition = EnterTransition.None
 
-    /** 返回离开：纯缩放至 90%（无 alpha），手势 seek 同步驱动。 */
+    /** 返回离开：纯缩放至 90%（无 alpha），手势 seek / 松手补尾同 spec。 */
     fun popExit(): ExitTransition = scaleOut(
         animationSpec = tween(
             durationMillis = AppMotion.Navigation.Pop,
-            easing = AppMotion.StandardEasing,
+            easing = AppMotion.PopEasing,
         ),
         targetScale = 0.90f,
         transformOrigin = TransformOrigin.Center,

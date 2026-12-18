@@ -11,6 +11,8 @@ import io.github.minglaiyo.zlibx.feature.favorites.data.FavoritesLocalStore
 import io.github.minglaiyo.zlibx.feature.feed.data.FeedShownHistory
 import io.github.minglaiyo.zlibx.feature.feed.data.RandomFeedRepository
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
+import io.github.minglaiyo.zlibx.feature.update.UpdateChecker
+import io.github.minglaiyo.zlibx.feature.update.UpdateInfo
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -64,8 +66,26 @@ class HomeViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
+    /**
+     * 待提示的新版本。更新检查放在 ViewModel（随首页栈条目存活）里只跑
+     * 一次：旧写法在 HomeScreen 组合里 `LaunchedEffect(Unit)` 检查，从详情
+     * 页返回首页时页面重新组合会再发一次 GitHub 请求并触发状态变化，
+     * 正好叠在返回动画首帧上。
+     */
+    private val _pendingUpdate = MutableStateFlow<UpdateInfo?>(null)
+    val pendingUpdate: StateFlow<UpdateInfo?> = _pendingUpdate.asStateFlow()
+
     init {
         load()
+        viewModelScope.launch {
+            val info = UpdateChecker.check()
+            if (info?.isNewer == true) _pendingUpdate.value = info
+        }
+    }
+
+    /** 关闭更新提示（本次首页生命周期内不再弹）。 */
+    fun dismissUpdate() {
+        _pendingUpdate.value = null
     }
 
     fun load() {

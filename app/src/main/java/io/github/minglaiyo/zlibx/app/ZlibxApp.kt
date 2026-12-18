@@ -884,40 +884,40 @@ private fun NavGraphBuilder.page(
         enterTransition = enterTransition,
         exitTransition = exitTransition,
     ) { entry ->
-        // 预测性返回圆角：仅当本页正在退出时，按 AnimatedContent
-        // transition 的进度（手势 seek 驱动，与 popExit 缩放同
-        // spec）给容器加 0→28dp 圆角裁剪，圆角外露出下层上一页。
-        // 静止/进入时不挂 graphicsLayer，绝不常驻裁剪——固定
-        // 28dp 与真机屏幕圆角不适配，静止四角露白边（真机
-        // 2026-12-18）。进度只在 graphicsLayer 绘制阶段读取，
-        // 手势中不触发整页重组；不另设 PredictiveBackHandler，
-        // 避免与 NavHost 内部 seekable 转场双重驱动。
+        // 返回转场进度：与 popExit 缩放同 spec（手势 seek 驱动，松手补尾）。
         val exitProgress = transition.animateFloat(
             transitionSpec = {
                 tween(
                     durationMillis = AppMotion.Navigation.Pop,
-                    easing = AppMotion.StandardEasing,
+                    easing = AppMotion.PopEasing,
                 )
             },
             label = "pageExitProgress",
         ) { state -> if (state == EnterExitState.PostExit) 1f else 0f }
-        val isExiting = transition.targetState == EnterExitState.PostExit
+        // 预测性返回圆角：只在这一条**结构不变**的 graphicsLayer 修饰符里
+        // 读进度（绘制阶段），不再按 targetState 切换调制符链——
+        // 旧写法在返回第一帧重组整页并替换 Box 的 modifier 链，和
+        // 下层页面重建叠加成首帧长帧（返回卡顿的主因之一）。
+        // 圆角形状按 1/32 档预生成，动画期间零 Shape 分配。
+        // 静止 progress=0 时 clip=false、不设 shape，绝不常驻裁剪
+        // （固定 28dp 与真机屏幕圆角不适配，静止四角露白边，2026-12-18）。
+        // 不另设 PredictiveBackHandler，避免与 NavHost 内部 seekable
+        // 转场双重驱动。
+        val cornerShapes = remember {
+            Array(33) { i -> RoundedCornerShape(28.dp * (i / 32f)) }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (isExiting) {
-                        Modifier.graphicsLayer {
-                            val progress = exitProgress.value
-                            if (progress > 0f) {
-                                shape = RoundedCornerShape((28f * progress).dp)
-                                clip = true
-                            }
-                        }
-                    } else {
-                        Modifier
-                    },
-                )
+                .graphicsLayer {
+                    val progress = exitProgress.value
+                    if (progress > 0f) {
+                        clip = true
+                        shape = cornerShapes[(progress * 32f).roundToInt().coerceIn(0, 32)]
+                    } else if (clip) {
+                        clip = false
+                    }
+                }
                 .background(MaterialTheme.colorScheme.background),
         ) {
             content(entry)
