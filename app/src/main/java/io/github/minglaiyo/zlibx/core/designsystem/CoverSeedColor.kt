@@ -29,13 +29,35 @@ import kotlin.math.min
  * 选主色桶并取桶内平均。灰度/黑白封面饱和度太低时返回 null，
  * 调用方保持原主题。取图走 Coil 缓存（200 档小图），失败返回 null。
  */
+/**
+ * 取色结果进程内缓存（model URL -> 主色，null 也缓存表示无主色）。
+ * 同一本书再次进入详情直接命中：Hero 首帧就是封面色，不再
+ * 「先主题色、取色回来再 450ms 变色」与页面转场叠加抢帧。
+ * 仅主线程读写（produceState 协程在 Main，取图/分桶切 IO/Default）。
+ */
+private val seedColorCache = object : LinkedHashMap<String, Color?>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Color?>): Boolean =
+        size > 64
+}
+
 @Composable
 fun rememberCoverSeedColor(coverUrl: String?): State<Color?> {
     val context = LocalContext.current
-    return produceState<Color?>(initialValue = null, coverUrl) {
+    val model = CoverUrl.atWidth(coverUrl, 200)
+    return produceState<Color?>(
+        initialValue = model?.let { if (seedColorCache.containsKey(it)) seedColorCache[it] else null },
+        coverUrl,
+    ) {
+        val url = model ?: run {
+            value = null
+            return@produceState
+        }
+        if (seedColorCache.containsKey(url)) {
+            value = seedColorCache[url]
+            return@produceState
+        }
         value = null
-        val model = CoverUrl.atWidth(coverUrl, 200) ?: return@produceState
-        value = runCatching {
+        val result = runCatching {
             val request = ImageRequest.Builder(context)
                 .data(model)
                 .size(96)
@@ -50,7 +72,11 @@ fun rememberCoverSeedColor(coverUrl: String?): State<Color?> {
             }
             val bitmap = (drawable as? BitmapDrawable)?.bitmap ?: return@runCatching null
             withContext(Dispatchers.Default) { dominantColor(bitmap) }
-        }.getOrNull()
+        }
+        // 只缓存成功结果（含「无主色」的 null）；取图失败不缓存，
+        // 下次进入还能重试，不把一次网络抖动钉死成主题色。
+        if (result.isSuccess) seedColorCache[url] = result.getOrNull()
+        value = result.getOrNull()
     }
 }
 

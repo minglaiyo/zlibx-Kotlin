@@ -64,15 +64,31 @@ fun BookCover(
             }
         }
         if (model != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
+            // 请求只按 model 构建一次：转场期间列表/详情反复重组，
+            // 每次新建 ImageRequest 会让 Coil 重新比对/重启加载；
+            // 尤其点击回填 sharedKey 的那一帧 crossfade 参数变化，
+            // 旧写法会重启请求、占位文字闪回，与 morph 叠加掉帧。
+            // crossfade 取首次组合时的 sharedKey：返回列表时行首帧
+            // 已带 key（无淡入），前进点击时请求不变（图已加载完）。
+            val request = remember(model) {
+                ImageRequest.Builder(context)
                     .data(model)
+                    // 限制解码尺寸到展示档位：非 CDN 封面（Anna/LibGen
+                    // 原图可能数千像素）不再全尺寸解码占内存/抢帧。
+                    .size(widthDp, widthDp * 3 / 2)
                     .crossfade(if (sharedKey == null) AppMotion.Content.Cover else 0)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = request,
                 contentDescription = contentDescription,
                 contentScale = contentScale,
                 modifier = Modifier.fillMaxSize(),
-                onState = { loaded = it is AsyncImagePainter.State.Success },
+                // 成功后不因后续 Loading 状态把占位闪回来；
+                // 失败时 loaded 保持 false，占位继续显示。
+                onState = {
+                    if (it is AsyncImagePainter.State.Success && !loaded) loaded = true
+                },
             )
         }
     }

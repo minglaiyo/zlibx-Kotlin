@@ -85,6 +85,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -109,13 +110,13 @@ import coil.request.ImageRequest
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
-import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
 import io.github.minglaiyo.zlibx.core.designsystem.rememberCoverSeedColor
 import io.github.minglaiyo.zlibx.core.ui.BookCover
 import io.github.minglaiyo.zlibx.core.ui.CoverUrl
+import io.github.minglaiyo.zlibx.core.ui.LocalSharedCoverClickState
 import io.github.minglaiyo.zlibx.core.ui.coverSharedKey
 import io.github.minglaiyo.zlibx.core.ui.sharedCover
 import io.github.minglaiyo.zlibx.feature.booklist.AddToBooklistDialog
@@ -193,7 +194,18 @@ fun DetailScreen(
     ) { }
 
     // 封面取色只染 Hero 背景，不覆盖全局主题（暖米白/动态取色照常）。
-    val coverSeed by rememberCoverSeedColor((status as? DetailStatus.Success)?.book?.cover)
+    // 详情还在 Loading 时就用点击回填的封面 URL 提前取色（与详情
+    // 请求并行），正文出现时 Hero 已是封面色，不再转场中途变色；
+    // pendingBookId 对不上（非列表点击进入/记录已过期）则不用，
+    // 避免拿上一本书的封面色。取色结果有进程内缓存，见
+    // rememberCoverSeedColor。
+    val clickState = LocalSharedCoverClickState.current
+    val clickedCover = clickState
+        ?.takeIf { it.pendingBookId == viewModel.bookId }
+        ?.clickedCoverUrl
+    val coverSeed by rememberCoverSeedColor(
+        (status as? DetailStatus.Success)?.book?.cover ?: clickedCover,
+    )
 
     var showFolderDialog by remember { mutableStateOf(false) }
     var showAddBooklist by remember { mutableStateOf(false) }
@@ -330,7 +342,9 @@ private fun DetailTopBar(
     // 浅色（取色失败回退主题/浅色封面）直接深色图标无圆底。
     onHeroDark: Boolean = true,
 ) {
-    val container by animateColorAsState(
+    // 动画色只在 drawBehind 里读（绘制层失效），不在组合里读：
+    // 否则 220ms 内每帧重组整个顶栏，与滚动/转场抢帧。
+    val containerState = animateColorAsState(
         targetValue = if (collapsed) MaterialTheme.colorScheme.surface else Color.Transparent,
         animationSpec = tween(220),
         label = "detailTopBarContainer",
@@ -345,7 +359,7 @@ private fun DetailTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(container)
+            .drawBehind { drawRect(containerState.value) }
             .statusBarsPadding()
             .height(64.dp)
             .padding(horizontal = AppSpacing.ScreenHorizontal),
@@ -383,7 +397,11 @@ private fun DetailTopBar(
                 },
                 modifier = Modifier
                     .size(24.dp)
-                    .graphicsLayer(scaleX = heartScale, scaleY = heartScale),
+                    // lambda 里读动画值：只失效图层，不重组图标。
+                    .graphicsLayer {
+                        scaleX = heartScale
+                        scaleY = heartScale
+                    },
             )
         }
         if (onAddBooklist != null) {
@@ -578,16 +596,21 @@ private fun HeroSection(
 ) {
     val surface = MaterialTheme.colorScheme.surface
     val heroTopTarget = heroTopColor(coverSeed, surface)
-    val heroTop by animateColorAsState(heroTopTarget, tween(450), label = "detailHeroTop")
-    val heroMid by animateColorAsState(
-        lerp(heroTopTarget, surface, 0.45f),
-        tween(450),
-        label = "detailHeroMid",
-    )
+    // 只动画一个顶色，中段色在绘制时派生；动画值只在 drawBehind
+    // 里读——旧写法两个 animateColorAsState 在组合里读，450ms 变色
+    // 期间每帧重组整个 Hero（含封面/阴影/角标），正与页面转场叠加。
+    val heroTopState = animateColorAsState(heroTopTarget, tween(450), label = "detailHeroTop")
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(heroTop, heroMid, surface)))
+            .drawBehind {
+                val top = heroTopState.value
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(top, lerp(top, surface, 0.45f), surface),
+                    ),
+                )
+            }
             .statusBarsPadding()
             .padding(top = 72.dp, bottom = AppSpacing.XxL),
         contentAlignment = Alignment.Center,
@@ -632,10 +655,22 @@ private fun HeroSection(
  * 不用 BookCover 的 Surface 底板——Fit 留白会露出一圈灰边，
  * 像图片没铺满容器；此处图片铺满自身比例框，无底板。
  */
+/**
+ * Hero 封面宽高比进程内缓存（cover URL -> 比例）：再次进入同一本书
+ * 首帧就是真实比例，不再「2:3 占位 -> 加载成功校正」让 Hero 高度
+ * 在转场中途跳变、整页内容上下窜。仅主线程读写。
+ */
+private val heroAspectCache = object : LinkedHashMap<String, Float>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>): Boolean =
+        size > 64
+}
+
 @Composable
 private fun HeroCover(book: BookDetail, onCoverClick: (String) -> Unit) {
     val context = LocalContext.current
-    var aspectRatio by remember(book.cover) { mutableFloatStateOf(2f / 3f) }
+    var aspectRatio by remember(book.cover) {
+        mutableFloatStateOf(book.cover?.let { heroAspectCache[it] } ?: (2f / 3f))
+    }
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
@@ -649,7 +684,11 @@ private fun HeroCover(book: BookDetail, onCoverClick: (String) -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        val model = CoverUrl.atWidth(book.cover, 800)
+        // 按展示尺寸取档：144dp 在常见密度下约 400px，旧写法固定
+        // 800 档解码 800×1200 原图再缩小，转场缩放/morph 每帧采样
+        // 大图。高清查看（HdCoverDialog）仍用 800 档，不受影响。
+        val heroWidthPx = with(LocalDensity.current) { 144.dp.roundToPx() }
+        val model = CoverUrl.atWidth(book.cover, heroWidthPx)
         val placeholder: @Composable () -> Unit = {
             Box(
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
@@ -665,18 +704,29 @@ private fun HeroCover(book: BookDetail, onCoverClick: (String) -> Unit) {
         if (model == null) {
             placeholder()
         } else {
-            SubcomposeAsyncImage(
-                model = ImageRequest.Builder(context)
+            // 请求只建一次（重组不重启加载）；不叠 crossfade——Hero
+            // 恒带共享元素 key，morph + 页面淡入淡出已在动，再叠图片
+            // 淡入是双倍绘制（与 BookCover 共享时关 crossfade 同理）。
+            val request = remember(model) {
+                ImageRequest.Builder(context)
                     .data(model)
-                    .crossfade(AppMotion.Content.Cover)
-                    .build(),
+                    .size(heroWidthPx, heroWidthPx * 3 / 2)
+                    .build()
+            }
+            SubcomposeAsyncImage(
+                model = request,
                 contentDescription = stringResource(R.string.detail_title),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 onSuccess = { state ->
                     val size = state.painter.intrinsicSize
                     if (size.width > 0f && size.height > 0f) {
-                        aspectRatio = (size.width / size.height).coerceIn(0.45f, 1.2f)
+                        val corrected = (size.width / size.height).coerceIn(0.45f, 1.2f)
+                        book.cover?.let { heroAspectCache[it] = corrected }
+                        // 变化可忽略时不写状态，避免无谓重布局。
+                        if (kotlin.math.abs(corrected - aspectRatio) > 0.01f) {
+                            aspectRatio = corrected
+                        }
                     }
                 },
                 loading = { placeholder() },

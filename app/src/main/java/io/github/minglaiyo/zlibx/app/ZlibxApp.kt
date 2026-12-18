@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -419,10 +418,14 @@ private fun AppBottomNavigationBar(
                     if (selectedIndex >= 0 || dragging) {
                         Box(
                             modifier = Modifier
-                                .offset(x = tabWidth * indicatorPos.value)
                                 .width(tabWidth)
                                 .fillMaxHeight()
+                                // 位置/形变动画值只在 graphicsLayer 里读：
+                                // 旧写法 offset 在组合里读 indicatorPos，
+                                // spring/拖拽期间每帧重组整条底栏，
+                                // 与顶层 fade-through 转场叠加抢帧。
                                 .graphicsLayer {
+                                    translationX = tabWidthPx * indicatorPos.value
                                     scaleX = indicatorScaleX
                                     scaleY = indicatorScaleY
                                 }
