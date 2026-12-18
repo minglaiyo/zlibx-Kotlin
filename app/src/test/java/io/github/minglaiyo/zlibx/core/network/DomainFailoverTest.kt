@@ -15,6 +15,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -31,9 +32,30 @@ class DomainFailoverTest {
 
     private class FakeBaseUrlRepository(initial: String) : BaseUrlRepository {
         val state = MutableStateFlow(initial)
+        val pinnedState = MutableStateFlow(false)
+        val custom = MutableStateFlow<List<String>>(emptyList())
         override val baseUrl: Flow<String> = state
+        override val pinned: Flow<Boolean> = pinnedState
+        override val customLines: Flow<List<String>> = custom
         override suspend fun setBaseUrl(url: String) {
             state.value = url
+        }
+
+        override suspend fun pinBaseUrl(url: String) {
+            state.value = url
+            pinnedState.value = true
+        }
+
+        override suspend fun unpin() {
+            pinnedState.value = false
+        }
+
+        override suspend fun addCustomLine(url: String) {
+            custom.value = custom.value + url
+        }
+
+        override suspend fun removeCustomLine(url: String) {
+            custom.value = custom.value - url
         }
     }
 
@@ -152,6 +174,66 @@ class DomainFailoverTest {
         assertFalse(DomainFailover.isZlibFamilyHost("z-lib.xyz"))
         assertFalse(DomainFailover.isZlibFamilyHost("singlelogin.se"))
         assertFalse(DomainFailover.isZlibFamilyHost("bibliotheca.world"))
+    }
+
+    @Test
+    fun `warmUp picks the fastest working line and persists it`() = runTest {
+        val slow = MockWebServer().also { it.start() }
+        try {
+            // 当前线路(primary)健康检查失败；slow 在线但慢；mirror 快且在线。
+            primary.enqueue(MockResponse().setResponseCode(503))
+            slow.enqueue(
+                MockResponse().setResponseCode(200).setHeadersDelay(400, TimeUnit.MILLISECONDS),
+            )
+            mirror.enqueue(MockResponse().setResponseCode(200))
+            failover.mirrorsOverride = listOf(
+                slow.url("/").toString().trimEnd('/'),
+                mirror.url("/").toString().trimEnd('/'),
+            )
+
+            val best = failover.warmUp()
+
+            assertEquals(mirror.url("/").toString().trimEnd('/'), best)
+            assertEquals(mirror.url("/").toString().trimEnd('/'), repo.state.value)
+        } finally {
+            slow.shutdown()
+        }
+    }
+
+    @Test
+    fun `warmUp leaves a manually pinned line alone`() = runTest {
+        repo.pinnedState.value = true
+
+        assertNull(failover.warmUp())
+        assertEquals(0, primary.requestCount)
+        assertEquals(0, mirror.requestCount)
+    }
+
+    @Test
+    fun `failover probes a custom line and switches to it`() = runTest {
+        val custom = MockWebServer().also { it.start() }
+        try {
+            val customUrl = custom.url("/").toString().trimEnd('/')
+            repo.custom.value = listOf(customUrl)
+            mirror.enqueue(MockResponse().setResponseCode(503))
+            custom.enqueue(MockResponse().setResponseCode(200))
+
+            var attempt = 0
+            val result = failover.run { baseUrl ->
+                attempt++
+                if (baseUrl == primary.url("/").toString() && attempt == 1) {
+                    AppResult.Failure(AppError.Network(NetworkKind.TIMEOUT))
+                } else {
+                    AppResult.Success("ok@$baseUrl")
+                }
+            }
+
+            assertTrue(result is AppResult.Success)
+            assertEquals("ok@$customUrl", (result as AppResult.Success).value)
+            assertEquals(customUrl, repo.state.value)
+        } finally {
+            custom.shutdown()
+        }
     }
 
     @Test

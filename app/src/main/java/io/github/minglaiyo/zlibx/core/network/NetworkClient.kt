@@ -237,62 +237,6 @@ class NetworkClient @Inject constructor(
         return executeWithBody(request, client, parse)
     }
 
-    /**
-     * 域名探测用的原始 GET（对照 Flutter DomainProbe / speed_test_provider）：
-     * 默认不跟随重定向、不带 Cookie（探测不发任何凭据）、8 秒超时。返回
-     * 状态码、响应头与正文；传输失败返回 null。
-     *
-     * [followRedirects] = true 时交给 OkHttp 自动跟随（最多 20 跳），用于
-     * 与 Flutter `_checkDomain`（HttpClient 默认跟随）一致的线路测速。
-     */
-    suspend fun probeGet(
-        url: String,
-        headers: Map<String, String> = emptyMap(),
-        followRedirects: Boolean = false,
-        timeoutMillis: Long = PROBE_TIMEOUT_MILLIS,
-    ): ProbeResponse? {
-        val probeClient = okHttpClient.newBuilder()
-            .followRedirects(followRedirects)
-            .followSslRedirects(followRedirects)
-            .cookieJar(okhttp3.CookieJar.NO_COOKIES)
-            .connectTimeout(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
-            .readTimeout(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
-            .writeTimeout(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
-            .build()
-        val request = Request.Builder().url(url).applyHeaders(headers)
-            // 探测不发凭据：让会话 Cookie 拦截器跳过本请求。
-            .header(io.github.minglaiyo.zlibx.core.auth.SessionCookieInterceptor.HEADER_NO_SESSION, "1")
-            .get().build()
-        return try {
-            withContext(Dispatchers.IO) {
-                probeClient.newCall(request).execute().use { response ->
-                    ProbeResponse(
-                        status = response.code,
-                        headers = response.headers.toMultimap()
-                            .mapKeys { it.key.lowercase() },
-                        body = try {
-                            response.body?.string() ?: ""
-                        } catch (e: IOException) {
-                            ""
-                        },
-                    )
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    data class ProbeResponse(
-        val status: Int,
-        val headers: Map<String, List<String>>,
-        val body: String,
-    ) {
-        fun header(name: String): String? = headers[name.lowercase()]?.firstOrNull()
-    }
-
     private fun Request.Builder.applyHeaders(headers: Map<String, String>): Request.Builder {
         headers.forEach { (name, value) -> header(name, value) }
         return this
@@ -384,9 +328,6 @@ class NetworkClient @Inject constructor(
     }
 
     companion object {
-        /** 探测超时，与 Flutter DomainProbe.requestTimeout 一致（8 秒）。 */
-        const val PROBE_TIMEOUT_MILLIS: Long = 8_000
-
         /** 非 2xx 错误体的读取上限（字节）。 */
         const val MAX_ERROR_BODY_BYTES: Long = 16 * 1_024
 

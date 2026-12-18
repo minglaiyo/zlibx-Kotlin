@@ -117,6 +117,7 @@ import io.github.minglaiyo.zlibx.feature.feed.ui.FeedViewModel
 import io.github.minglaiyo.zlibx.feature.history.ViewHistoryScreen
 import io.github.minglaiyo.zlibx.feature.home.HomeScreen
 import io.github.minglaiyo.zlibx.feature.library.LibraryScreen
+import io.github.minglaiyo.zlibx.feature.lines.LinesScreen
 import io.github.minglaiyo.zlibx.feature.reader.ReaderScreen
 import io.github.minglaiyo.zlibx.feature.search.SearchScreen
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
@@ -669,9 +670,13 @@ private fun AppNavHost(
             exitTransition = { AppTransitions.topLevelExit() },
         ) {
             SettingsScreen(
+                onOpenLines = { navController.navigate(LINES_ROUTE) },
                 onOpenDiagnostics = { navController.navigate(DIAGNOSTICS_ROUTE) },
                 onOpenErrorReports = { navController.navigate(ERROR_REPORTS_ROUTE) },
             )
+        }
+        page(LINES_ROUTE) {
+            LinesScreen(onBack = { navController.popBackStack() })
         }
         page(DIAGNOSTICS_ROUTE) {
             DiagnosticsScreen(onBack = { navController.popBackStack() })
@@ -920,6 +925,8 @@ private fun NavGraphBuilder.page(
     }
 }
 
+/** 线路页路由（设置页入口）：测速、按速度自动排序、切换线路、自定义线路。 */
+const val LINES_ROUTE: String = "lines"
 /** 网络诊断页路由（设置页入口）。 */
 const val DIAGNOSTICS_ROUTE: String = "diagnostics"
 /** 错误报告页路由（设置页入口）。 */

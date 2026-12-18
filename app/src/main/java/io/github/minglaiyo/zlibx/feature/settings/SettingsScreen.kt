@@ -47,7 +47,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -94,6 +93,7 @@ import io.github.minglaiyo.zlibx.feature.backup.ui.BackupSection
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
+    onOpenLines: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenErrorReports: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -110,8 +110,7 @@ fun SettingsScreen(
         onWifiOnlyChange = viewModel::setWifiOnlyDownloads,
         onAddBlockedKeyword = viewModel::addBlockedKeyword,
         onRemoveBlockedKeyword = viewModel::removeBlockedKeyword,
-        onPinMirror = viewModel::pinMirror,
-        onUnpinMirror = viewModel::unpinMirror,
+        onOpenLines = onOpenLines,
         onOpenDiagnostics = onOpenDiagnostics,
         onOpenErrorReports = onOpenErrorReports,
         modifier = modifier,
@@ -134,8 +133,7 @@ fun SettingsContent(
     onWifiOnlyChange: (Boolean) -> Unit,
     onAddBlockedKeyword: (String) -> Unit,
     onRemoveBlockedKeyword: (String) -> Unit,
-    onPinMirror: (String) -> Unit = {},
-    onUnpinMirror: () -> Unit = {},
+    onOpenLines: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenErrorReports: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -178,7 +176,7 @@ fun SettingsContent(
 
             // 服务器与网络
             SettingsSection(stringResource(R.string.settings_mirror_title)) {
-                MirrorRows(mirrorUi = mirrorUi, onPin = onPinMirror, onUnpin = onUnpinMirror)
+                MirrorRows(mirrorUi = mirrorUi, onOpenLines = onOpenLines)
             }
 
             // 外观
@@ -274,24 +272,26 @@ fun SettingsContent(
 @Composable
 private fun MirrorRows(
     mirrorUi: io.github.minglaiyo.zlibx.feature.settings.MirrorUiState,
-    onPin: (String) -> Unit,
-    onUnpin: () -> Unit,
+    onOpenLines: () -> Unit,
 ) {
-    val host = mirrorUi.baseUrl.removePrefix("https://").substringBefore('/')
+    val host = io.github.minglaiyo.zlibx.core.network.BaseUrls.hostOf(mirrorUi.baseUrl)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = AppSpacing.CardPadding, vertical = AppSpacing.Sm),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing),
     ) {
-        // 当前线路信息卡片（独立 Surface，24dp 大圆角）
+        // 当前线路卡片：点按进入线路页（测速、自动排序、切换、自定义线路）。
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
             shape = MaterialTheme.shapes.large,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                modifier = Modifier.padding(AppSpacing.CardPadding),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenLines)
+                    .padding(AppSpacing.CardPadding),
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.IconText),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -324,41 +324,11 @@ private fun MirrorRows(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-        }
-
-        // 域名输入框独立放置，不与线路信息混杂
-        var input by rememberSaveable { mutableStateOf("") }
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.settings_mirror_hint)) },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-        )
-        if (mirrorUi.invalid) {
-            Text(
-                text = stringResource(R.string.settings_mirror_invalid),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing)) {
-            Button(
-                onClick = { onPin(input); input = "" },
-                enabled = input.isNotBlank(),
-                shape = RoundedCornerShape(AppRadius.Button),
-            ) {
-                Text(stringResource(R.string.settings_mirror_set))
-            }
-            if (mirrorUi.pinned) {
-                OutlinedButton(
-                    onClick = onUnpin,
-                    shape = RoundedCornerShape(AppRadius.Button),
-                ) {
-                    Text(stringResource(R.string.settings_mirror_unpin))
-                }
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.settings_mirror_open),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

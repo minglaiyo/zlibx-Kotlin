@@ -10,14 +10,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
+import org.json.JSONException
 import java.io.IOException
 import javax.inject.Inject
 
 /**
- * 可配置的 baseUrl（Z-Library 主镜像地址）。
+ * 可配置的 baseUrl（Z-Library 主镜像地址）与用户自定义线路。
  *
  * 换镜像不改代码：调用方每次请求都从这里读当前值（见 [NetworkClient]）。
- * 阶段 1 只存一个主地址；内置候选列表与启动探测是后续阶段的事。
+ * 内置候选列表来自 [BaseUrls.ZLIBRARY_MIRRORS] 与 SLUM 目录（见
+ * [LineCatalog]）；用户额外添加的线路持久化在 [customLines]。
  */
 interface BaseUrlRepository {
 
@@ -31,6 +34,10 @@ interface BaseUrlRepository {
      */
     val pinned: Flow<Boolean>
         get() = kotlinx.coroutines.flow.flowOf(false)
+
+    /** 用户自定义线路（已归一化的 https baseUrl 列表，按添加顺序，不含重复项）。 */
+    val customLines: Flow<List<String>>
+        get() = kotlinx.coroutines.flow.flowOf(emptyList())
 
     /**
      * 校验并保存新的 baseUrl。
@@ -46,6 +53,16 @@ interface BaseUrlRepository {
 
     /** 解除固定，回到自动故障转移。 */
     suspend fun unpin() {}
+
+    /**
+     * 新增一条自定义线路（接受裸域名或 https URL，入库前归一化；同一地址
+     * 已存在时忽略）。
+     * @throws IllegalArgumentException 输入不是合法的 https URL。
+     */
+    suspend fun addCustomLine(url: String) {}
+
+    /** 移除一条自定义线路（按归一化后的地址匹配；不存在时忽略）。 */
+    suspend fun removeCustomLine(url: String) {}
 }
 
 object BaseUrls {
@@ -131,24 +148,36 @@ object BaseUrls {
         val portSuffix = if (url.port != 443) ":${url.port}" else ""
         return "https://${url.host}$portSuffix"
     }
+
+    /**
+     * 宽松归一化用户输入：允许省略 scheme（如 `my-mirror.example`），
+     * 补上 `https://` 后交给 [normalize]；非 https、带 userinfo、乱码
+     * 一律返回 null。
+     */
+    fun normalizeInput(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val withScheme = if (trimmed.contains("://")) trimmed else "https://$trimmed"
+        return normalize(withScheme)
+    }
+
+    /** 取 URL 的 host（不含 scheme/端口/path）；无法解析时原样返回。 */
+    fun hostOf(url: String): String =
+        url.trim().trimEnd('/').toHttpUrlOrNull()?.host ?: url.trim()
 }
 
 class DataStoreBaseUrlRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) : BaseUrlRepository {
 
-    override val pinned: Flow<Boolean> = dataStore.data
-        .catch { throwable ->
-            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
-        }
+    override val pinned: Flow<Boolean> = preferencesFlow()
         .map { prefs -> prefs[Keys.PINNED] ?: false }
 
-    override val baseUrl: Flow<String> = dataStore.data
-        .catch { throwable ->
-            // 读取失败按默认值继续；写失败仍会向上抛。
-            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
-        }
+    override val baseUrl: Flow<String> = preferencesFlow()
         .map { prefs -> prefs[Keys.BASE_URL] ?: BaseUrls.DEFAULT }
+
+    override val customLines: Flow<List<String>> = preferencesFlow()
+        .map { prefs -> decodeLines(prefs[Keys.CUSTOM_LINES]) }
 
     override suspend fun setBaseUrl(url: String) {
         val normalized = BaseUrls.normalize(url)
@@ -169,8 +198,58 @@ class DataStoreBaseUrlRepository @Inject constructor(
         dataStore.edit { prefs -> prefs[Keys.PINNED] = false }
     }
 
+    override suspend fun addCustomLine(url: String) {
+        val normalized = BaseUrls.normalizeInput(url)
+            ?: throw IllegalArgumentException("custom line must be a valid https URL")
+        dataStore.edit { prefs ->
+            val current = decodeLines(prefs[Keys.CUSTOM_LINES])
+            if (normalized !in current) {
+                prefs[Keys.CUSTOM_LINES] = encodeLines(current + normalized)
+            }
+        }
+    }
+
+    override suspend fun removeCustomLine(url: String) {
+        val normalized = BaseUrls.normalizeInput(url) ?: url.trim()
+        dataStore.edit { prefs ->
+            val current = decodeLines(prefs[Keys.CUSTOM_LINES])
+            val next = current.filterNot { it == normalized }
+            if (next.size != current.size) {
+                prefs[Keys.CUSTOM_LINES] = encodeLines(next)
+            }
+        }
+    }
+
+    private fun preferencesFlow(): Flow<Preferences> = dataStore.data
+        .catch { throwable ->
+            // 读取失败按默认值继续；写失败仍会向上抛。
+            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
+        }
+
+    private fun encodeLines(urls: List<String>): String {
+        val array = JSONArray()
+        urls.forEach { array.put(it) }
+        return array.toString()
+    }
+
+    private fun decodeLines(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val value = array.optString(index)
+                    if (value.isNotBlank()) add(value)
+                }
+            }
+        } catch (_: JSONException) {
+            emptyList()
+        }
+    }
+
     private object Keys {
         val BASE_URL = stringPreferencesKey("base_url")
         val PINNED = booleanPreferencesKey("base_url_pinned")
+        val CUSTOM_LINES = stringPreferencesKey("base_url_custom_lines")
     }
 }
