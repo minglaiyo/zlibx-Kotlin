@@ -74,6 +74,14 @@ private fun dominantColor(source: Bitmap): Color? {
         val r = (pixel ushr 16) and 0xFF
         val g = (pixel ushr 8) and 0xFF
         val b = pixel and 0xFF
+        // 只让有色像素参选：近白/近黑/低饱和像素（封面白边、灰底、
+        // 黑字）不进桶，否则大面积白灰底会盖过封面主色（2026-12-18
+        // 真机：绿色封面取到粉灰背景）。灰度封面因此返回 null，
+        // 调用方回退主题色，符合预期。
+        val maxChannel = max(r, max(g, b))
+        val minChannel = min(r, min(g, b))
+        val saturation = if (maxChannel == 0) 0.0 else (maxChannel - minChannel).toDouble() / maxChannel
+        if (saturation < 0.15 || maxChannel < 24 || minChannel > 242) continue
         total++
         rAll += r
         gAll += g
@@ -93,8 +101,9 @@ private fun dominantColor(source: Bitmap): Color? {
     for (bucket in buckets.values) {
         val count = bucket[0].toDouble()
         val avgSaturation = bucket[4].toDouble() / count / 255.0
-        // 饱和像素权重更高，避免大面积白底/灰底盖过封面主色。
-        val score = count * (0.25 + avgSaturation)
+        // 饱和度权重拉高：主色色相常被量化拆到多个相邻桶，
+        // 单桶像素数不占优，靠饱和度把真正的封面色选出来。
+        val score = count * (0.1 + avgSaturation * 1.5)
         if (score > bestScore) {
             bestScore = score
             best = bucket

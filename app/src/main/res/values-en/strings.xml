@@ -93,7 +93,7 @@
     <string name="detail_more_actions">More actions</string>
     <string name="detail_collapse">收起</string>
     <string name="detail_similar">相似书籍</string>
-    <string name="detail_open">进入</string>
+    <string name="detail_open">View all</string>
     <string name="detail_add_favorite">收藏</string>
     <string name="detail_remove_download">删除下载记录</string>
     <string name="detail_favorite_added">已加入收藏</string>

@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,8 +65,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -77,6 +77,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,9 +105,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
+import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
@@ -114,6 +117,7 @@ import io.github.minglaiyo.zlibx.core.designsystem.rememberCoverSeedColor
 import io.github.minglaiyo.zlibx.core.ui.BookCover
 import io.github.minglaiyo.zlibx.core.ui.CoverUrl
 import io.github.minglaiyo.zlibx.core.ui.coverSharedKey
+import io.github.minglaiyo.zlibx.core.ui.sharedCover
 import io.github.minglaiyo.zlibx.feature.booklist.AddToBooklistDialog
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailStatus
@@ -322,6 +326,9 @@ private fun DetailTopBar(
     onBack: () -> Unit,
     onFavorite: () -> Unit,
     onAddBooklist: (() -> Unit)?,
+    // Hero 背景是否深色：深色才用白图标+淡圆底保证对比度，
+    // 浅色（取色失败回退主题/浅色封面）直接深色图标无圆底。
+    onHeroDark: Boolean = true,
 ) {
     val container by animateColorAsState(
         targetValue = if (collapsed) MaterialTheme.colorScheme.surface else Color.Transparent,
@@ -341,14 +348,15 @@ private fun DetailTopBar(
             .background(container)
             .statusBarsPadding()
             .height(64.dp)
-            .padding(horizontal = AppSpacing.Sm),
+            .padding(horizontal = AppSpacing.ScreenHorizontal),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TopBarIconButton(onClick = onBack, collapsed = collapsed) {
+        TopBarIconButton(onClick = onBack, collapsed = collapsed, onHeroDark = onHeroDark) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = null,
-                tint = topBarIconColor(collapsed),
+                tint = topBarIconColor(collapsed, onHeroDark),
+                modifier = Modifier.size(24.dp),
             )
         }
         Text(
@@ -359,21 +367,38 @@ private fun DetailTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = AppSpacing.Sm),
         )
-        TopBarIconButton(onClick = onFavorite, collapsed = collapsed, enabled = favoriteEnabled) {
+        TopBarIconButton(
+            onClick = onFavorite,
+            collapsed = collapsed,
+            enabled = favoriteEnabled,
+            onHeroDark = onHeroDark,
+        ) {
             Icon(
                 if (isFavorited) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                 contentDescription = stringResource(R.string.detail_add_favorite),
-                tint = if (isFavorited) MaterialTheme.colorScheme.error else topBarIconColor(collapsed),
-                modifier = Modifier.graphicsLayer(scaleX = heartScale, scaleY = heartScale),
+                tint = if (isFavorited) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    topBarIconColor(collapsed, onHeroDark)
+                },
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer(scaleX = heartScale, scaleY = heartScale),
             )
         }
         if (onAddBooklist != null) {
+            Spacer(Modifier.width(AppSpacing.Sm))
             Box {
-                TopBarIconButton(onClick = { menuOpen = true }, collapsed = collapsed) {
+                TopBarIconButton(
+                    onClick = { menuOpen = true },
+                    collapsed = collapsed,
+                    onHeroDark = onHeroDark,
+                ) {
                     Icon(
                         Icons.Filled.MoreVert,
                         contentDescription = stringResource(R.string.detail_more_actions),
-                        tint = topBarIconColor(collapsed),
+                        tint = topBarIconColor(collapsed, onHeroDark),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -392,15 +417,20 @@ private fun DetailTopBar(
 }
 
 @Composable
-private fun topBarIconColor(collapsed: Boolean): Color =
-    if (collapsed) MaterialTheme.colorScheme.onSurface else Color.White
+private fun topBarIconColor(collapsed: Boolean, onHeroDark: Boolean): Color =
+    if (collapsed || !onHeroDark) MaterialTheme.colorScheme.onSurface else Color.White
 
-/** 48dp 触控区；Hero 上带半透明深色圆底，收起后透明。 */
+/**
+ * 48dp 触控区、24dp 图标。圆形底色只在 Hero 深色背景上为保证
+ * 白图标对比度时显示（淡黑 18%），避免三个实心灰圆抢封面；
+ * Hero 浅色或滚动收起后无圆底。
+ */
 @Composable
 private fun TopBarIconButton(
     onClick: () -> Unit,
     collapsed: Boolean,
     enabled: Boolean = true,
+    onHeroDark: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     IconButton(
@@ -409,7 +439,11 @@ private fun TopBarIconButton(
         modifier = Modifier
             .size(48.dp)
             .background(
-                color = if (collapsed) Color.Transparent else Color.Black.copy(alpha = 0.28f),
+                color = if (!collapsed && onHeroDark) {
+                    Color.Black.copy(alpha = 0.18f)
+                } else {
+                    Color.Transparent
+                },
                 shape = CircleShape,
             ),
     ) { content() }
@@ -506,14 +540,35 @@ private fun DetailBody(
             onBack = onBack,
             onFavorite = onFavorite,
             onAddBooklist = onAddBooklist,
+            onHeroDark = heroTopColor(coverSeed, MaterialTheme.colorScheme.surface)
+                .luminance() < 0.35f,
         )
     }
 }
 
 /**
- * 沉浸式 Hero：封面主色低饱和深色渐变 → surface；封面独立居中
- * 156dp 宽、原始比例（Fit 不裁切书名）、轻微阴影，保留共享元素
- * morph 与评分角标；点封面看高清大图（原行为）。
+ * Hero 顶部背景色：封面主色只轻去饱和（15%）保留色相呼应，
+ * 上方稍深（向黑收 25%/深色主题 45%）；取色失败回退主题容器色。
+ * 上一轮去饱和 35%+压暗 45% 把绿色封面洗成了粉灰，故收敛。
+ */
+private fun heroTopColor(coverSeed: Color?, surface: Color): Color {
+    val dark = surface.luminance() < 0.5f
+    return coverSeed?.let { seed ->
+        val grey = Color(seed.luminance(), seed.luminance(), seed.luminance())
+        val desaturated = lerp(seed, grey, 0.15f)
+        lerp(desaturated, Color.Black, if (dark) 0.45f else 0.25f)
+    } ?: if (dark) {
+        lerp(surface, Color.White, 0.08f)
+    } else {
+        lerp(surface, Color.Black, 0.06f)
+    }
+}
+
+/**
+ * 沉浸式 Hero：封面主色渐变向下过渡到页面底色（无明显分界）；
+ * 封面独立居中 144dp 宽、按图片实际宽高比测量（无灰底板留边）、
+ * 圆角 8dp、轻阴影，保留共享元素 morph 与评分角标；
+ * 点封面看高清大图（原行为）。
  */
 @Composable
 private fun HeroSection(
@@ -522,15 +577,10 @@ private fun HeroSection(
     onCoverClick: (String) -> Unit,
 ) {
     val surface = MaterialTheme.colorScheme.surface
-    val dark = surface.luminance() < 0.5f
-    // 低饱和深色：种子色向黑/灰收敛；无种子（灰度封面/取色失败）用容器色。
-    val heroTopTarget = coverSeed?.let { seed ->
-        val desaturated = lerp(seed, Color(seed.luminance(), seed.luminance(), seed.luminance()), 0.35f)
-        lerp(desaturated, Color.Black, if (dark) 0.55f else 0.45f)
-    } ?: MaterialTheme.colorScheme.surfaceContainerHighest
+    val heroTopTarget = heroTopColor(coverSeed, surface)
     val heroTop by animateColorAsState(heroTopTarget, tween(450), label = "detailHeroTop")
     val heroMid by animateColorAsState(
-        lerp(heroTopTarget, surface, 0.55f),
+        lerp(heroTopTarget, surface, 0.45f),
         tween(450),
         label = "detailHeroMid",
     )
@@ -543,21 +593,7 @@ private fun HeroSection(
         contentAlignment = Alignment.Center,
     ) {
         Box {
-            BookCover(
-                coverUrl = book.cover,
-                extension = book.extension,
-                contentDescription = stringResource(R.string.detail_title),
-                widthDp = 800,
-                modifier = Modifier
-                    .size(width = 156.dp, height = 228.dp)
-                    .shadow(elevation = 12.dp, shape = RoundedCornerShape(12.dp))
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = !book.cover.isNullOrBlank()) {
-                        book.cover?.let(onCoverClick)
-                    },
-                contentScale = ContentScale.Fit,
-                sharedKey = coverSharedKey(book.id),
-            )
+            HeroCover(book = book, onCoverClick = onCoverClick)
             val rating = book.ratingBadge()
             if (rating != null) {
                 Surface(
@@ -590,7 +626,67 @@ private fun HeroSection(
     }
 }
 
-/** 书名/副信息/作者/标签：Hero 下方，20dp 边距，标题作者间距 8dp。 */
+/**
+ * Hero 封面：宽度固定 144dp，高度按图片实际宽高比（加载前用
+ * 2:3 占位，成功后以 intrinsicSize 校正并钳制极端比例）。
+ * 不用 BookCover 的 Surface 底板——Fit 留白会露出一圈灰边，
+ * 像图片没铺满容器；此处图片铺满自身比例框，无底板。
+ */
+@Composable
+private fun HeroCover(book: BookDetail, onCoverClick: (String) -> Unit) {
+    val context = LocalContext.current
+    var aspectRatio by remember(book.cover) { mutableFloatStateOf(2f / 3f) }
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = Modifier
+            .width(144.dp)
+            .aspectRatio(aspectRatio)
+            .shadow(elevation = 6.dp, shape = shape)
+            .clip(shape)
+            .sharedCover(coverSharedKey(book.id))
+            .clickable(enabled = !book.cover.isNullOrBlank()) {
+                book.cover?.let(onCoverClick)
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val model = CoverUrl.atWidth(book.cover, 800)
+        val placeholder: @Composable () -> Unit = {
+            Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = book.extension?.uppercase(Locale.ROOT) ?: "—",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (model == null) {
+            placeholder()
+        } else {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(model)
+                    .crossfade(AppMotion.Content.Cover)
+                    .build(),
+                contentDescription = stringResource(R.string.detail_title),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                onSuccess = { state ->
+                    val size = state.painter.intrinsicSize
+                    if (size.width > 0f && size.height > 0f) {
+                        aspectRatio = (size.width / size.height).coerceIn(0.45f, 1.2f)
+                    }
+                },
+                loading = { placeholder() },
+                error = { placeholder() },
+            )
+        }
+    }
+}
+
+/** 书名/副信息/作者/标签：Hero 下方，20dp 边距；书名→作者 6dp、作者→标签 12dp，三者成一组不脱节。 */
 @Composable
 private fun HeadingSection(
     book: BookDetail,
@@ -608,7 +704,7 @@ private fun HeadingSection(
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontSize = 24.sp,
                 lineHeight = 32.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
             ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = if (titleExpanded) Int.MAX_VALUE else 3,
@@ -624,7 +720,7 @@ private fun HeadingSection(
             book.edition?.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
         if (subtitle.isNotBlank()) {
-            Spacer(Modifier.height(AppSpacing.Sm))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
@@ -632,26 +728,28 @@ private fun HeadingSection(
             )
         }
         book.author?.takeIf { it.isNotBlank() }?.let { author ->
-            Spacer(Modifier.height(AppSpacing.Sm))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = author,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onOpenAuthor(author) }
-                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                    .padding(vertical = 4.dp, horizontal = 4.dp),
             )
         }
-        // 标签：格式 / 大小 / 年份 / 分类，小型低对比、圆角 8dp，分类可点。
+        // 首屏标签只留有效项：格式 / 大小（年份、分类进出版信息，
+        // 不在首屏重复）；缺失或为 0 的不显示。
         val tags = buildList {
-            book.extension?.let { add(Tag(it.uppercase(Locale.ROOT), null)) }
-            (book.filesizeString ?: book.filesizeBytes?.let(EapiBookJson::formatFileSize))
+            book.extension?.takeIf { it.isNotBlank() }
+                ?.let { add(Tag(it.uppercase(Locale.ROOT), null)) }
+            (book.filesizeString?.takeIf { it.isNotBlank() }
+                ?: book.filesizeBytes?.takeIf { it > 0 }?.let(EapiBookJson::formatFileSize))
                 ?.let { add(Tag(it, null)) }
-            book.year?.takeIf { it != 0 }?.let { add(Tag(it.toString(), null)) }
-            book.categories.forEach { add(Tag(it, it)) }
         }
         if (tags.isNotEmpty()) {
+            // 作者文字下内边距 4dp + 8dp = 作者→标签 12dp。
             Spacer(Modifier.height(AppSpacing.Sm))
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
@@ -667,16 +765,13 @@ private fun HeadingSection(
                     ) {
                         Text(
                             text = tag.label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                             color = if (tag.category != null) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.padding(
-                                horizontal = AppSpacing.Md,
-                                vertical = AppSpacing.Sm,
-                            ),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
                 }
@@ -728,12 +823,26 @@ private fun DescriptionSection(text: String) {
     }
 }
 
-/** 出版信息：平铺行（出版社只在此出现，首屏不重复），出版社可点搜索。 */
+/**
+ * 出版信息（简介之后）：格式/大小已在首屏标签，不重复；
+ * 缺失或为 0 的字段（页数、年份等）整行不显示，避免参数表感；
+ * 语言本地化显示。无任何有效字段时整区不渲染（无简介时也不留空白）。
+ */
 @Composable
 private fun InfoSection(
     book: BookDetail,
     onSearchQuery: (query: String, field: String) -> Unit,
 ) {
+    val pages = book.pages?.takeIf { it > 0 }?.toString()
+    val year = book.year?.takeIf { it > 0 }?.toString()
+    val language = book.language?.takeIf { it.isNotBlank() }?.let(::localizedLanguage)
+    val publisher = book.publisher?.takeIf { it.isNotBlank() }
+    val categories = book.categories.takeIf { it.isNotEmpty() }?.joinToString(" / ")
+    val hasInfo = listOf(
+        pages, book.series, book.edition, publisher, year, language,
+        book.isbn10, book.isbn13, categories,
+    ).any { !it.isNullOrBlank() }
+    if (!hasInfo) return
     Column(
         Modifier
             .fillMaxWidth()
@@ -742,26 +851,57 @@ private fun InfoSection(
     ) {
         SectionTitle(stringResource(R.string.detail_section_info))
         Spacer(Modifier.height(AppSpacing.Sm))
-        InfoRow(R.string.detail_info_format, book.extension?.uppercase(Locale.ROOT))
-        InfoRow(R.string.detail_info_size, book.filesizeString)
-        InfoRow(R.string.detail_info_pages, book.pages?.toString())
+        InfoRow(R.string.detail_info_pages, pages)
         InfoRow(R.string.detail_info_series, book.series)
-        book.publisher?.takeIf { it.isNotBlank() }?.let { pub ->
+        InfoRow(R.string.detail_info_edition, book.edition)
+        publisher?.let { pub ->
             ClickableInfoRow(R.string.detail_info_publisher, pub) { onSearchQuery(pub, "publisher") }
         }
-        InfoRow(R.string.detail_info_year, book.year?.toString())
-        InfoRow(R.string.detail_info_language, book.language)
+        InfoRow(R.string.detail_info_year, year)
+        InfoRow(R.string.detail_info_language, language)
         InfoRow(R.string.detail_info_isbn10, book.isbn10)
         InfoRow(R.string.detail_info_isbn13, book.isbn13)
-        if (book.categories.isNotEmpty()) {
-            InfoRow(R.string.detail_info_categories, book.categories.joinToString(" / "))
-        }
+        InfoRow(R.string.detail_info_categories, categories)
     }
 }
 
+/** 语言名/代码本地化：Chinese/zh → 中文；认不出的原样返回。 */
+private fun localizedLanguage(raw: String): String {
+    val key = raw.trim().lowercase(Locale.ROOT)
+    val mapped = when (key) {
+        "chinese", "zh", "zh-cn", "zh-tw", "zh-hans", "zh-hant", "chi", "zho", "中文" -> "中文"
+        "english", "en", "eng" -> "英语"
+        "japanese", "ja", "jpn" -> "日语"
+        "korean", "ko", "kor" -> "韩语"
+        "french", "fr", "fra", "fre" -> "法语"
+        "german", "de", "deu", "ger" -> "德语"
+        "spanish", "es", "spa" -> "西班牙语"
+        "russian", "ru", "rus" -> "俄语"
+        "italian", "it", "ita" -> "意大利语"
+        "portuguese", "pt", "por" -> "葡萄牙语"
+        "arabic", "ar", "ara" -> "阿拉伯语"
+        "hindi", "hi", "hin" -> "印地语"
+        "dutch", "nl", "nld", "dut" -> "荷兰语"
+        "polish", "pl", "pol" -> "波兰语"
+        "turkish", "tr", "tur" -> "土耳其语"
+        "ukrainian", "uk", "ukr" -> "乌克兰语"
+        "vietnamese", "vi", "vie" -> "越南语"
+        "thai", "th", "tha" -> "泰语"
+        "indonesian", "id", "ind" -> "印度尼西亚语"
+        else -> null
+    }
+    if (mapped != null) return mapped
+    // 两三字母代码交给 Locale 显示名兜底（如 sv → 瑞典语）。
+    if (key.length in 2..3 && key.all { it.isLetter() }) {
+        val display = Locale.forLanguageTag(key).getDisplayLanguage(Locale.CHINESE)
+        if (display.isNotBlank() && !display.equals(key, ignoreCase = true)) return display
+    }
+    return raw.trim()
+}
+
 /**
- * 相似书籍：有封面数据时横向书籍列表（点书进其详情，标题行「进入」
- * 进相似页）；无数据时退回普通 ListItem 入口。
+ * 相似书籍：有封面数据时横向书籍列表（点书进其详情，标题行
+ * 「查看全部」进相似页）；无数据时退回普通入口行。
  */
 @Composable
 private fun SimilarSection(
@@ -797,8 +937,8 @@ private fun SimilarSection(
                 items(books, key = { it.id }) { similar ->
                     Column(
                         Modifier
-                            .width(104.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .width(96.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { onOpenBook(similar) }
                             .padding(vertical = AppSpacing.Sm),
                     ) {
@@ -808,8 +948,8 @@ private fun SimilarSection(
                             contentDescription = similar.title,
                             widthDp = 200,
                             modifier = Modifier
-                                .size(width = 96.dp, height = 140.dp)
-                                .clip(RoundedCornerShape(10.dp)),
+                                .size(width = 96.dp, height = 144.dp)
+                                .clip(RoundedCornerShape(8.dp)),
                             contentScale = ContentScale.Crop,
                         )
                         Spacer(Modifier.height(AppSpacing.Sm))
@@ -836,27 +976,35 @@ private fun SimilarSection(
     }
 }
 
-/** 普通入口行：ListItem 透明背景，细分隔线由调用方加。 */
+/**
+ * 普通入口行：透明背景、无卡片底色，与正文同 20dp 边距对齐
+ * （不用 ListItem，其内边距会让文字与区块标题错位）。
+ */
 @Composable
 private fun EntryRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(label, style = MaterialTheme.typography.bodyLarge) },
-        leadingContent = {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        },
-        trailingContent = {
-            Icon(
-                Icons.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-    )
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(vertical = AppSpacing.Md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(AppSpacing.Lg))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            Icons.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /**
