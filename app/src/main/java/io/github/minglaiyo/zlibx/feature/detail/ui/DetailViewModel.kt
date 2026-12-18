@@ -10,6 +10,8 @@ import io.github.minglaiyo.zlibx.core.auth.SessionManager
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.feature.detail.data.EapiDetailSource
+import io.github.minglaiyo.zlibx.feature.detail.data.SimilarBooksSource
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadDao
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadEntity
@@ -63,6 +65,7 @@ class DetailViewModel @Inject constructor(
     private val favoritesLocalStore: FavoritesLocalStore,
     private val viewHistoryStore: ViewHistoryStore,
     private val sessionManager: SessionManager,
+    private val similarBooksSource: SimilarBooksSource,
 ) : ViewModel() {
 
     val bookId: String = savedStateHandle.get<String>(ARG_ID).orEmpty()
@@ -71,6 +74,10 @@ class DetailViewModel @Inject constructor(
 
     private val _status = MutableStateFlow<DetailStatus>(DetailStatus.Loading)
     val status: StateFlow<DetailStatus> = _status.asStateFlow()
+
+    /** 相似书籍（详情页横向列表）；加载失败/为空时 UI 退回列表入口。 */
+    private val _similarBooks = MutableStateFlow<List<SearchBook>>(emptyList())
+    val similarBooks: StateFlow<List<SearchBook>> = _similarBooks.asStateFlow()
 
     private val _favoriteMessage = MutableStateFlow<DetailMessage?>(null)
     val favoriteMessage: StateFlow<DetailMessage?> = _favoriteMessage.asStateFlow()
@@ -125,8 +132,20 @@ class DetailViewModel @Inject constructor(
                     _status.value = DetailStatus.Success(result.value)
                     // 浏览历史：每次打开详情置顶一条；失败静默（原版行为）。
                     viewHistoryStore.add(result.value)
+                    loadSimilar(result.value)
                 }
                 is AppResult.Failure -> _status.value = DetailStatus.Failure(result.error)
+            }
+        }
+    }
+
+    /** 相似书籍静默加载：失败保持空列表，UI 退回「相似书籍」入口行。 */
+    private fun loadSimilar(book: BookDetail) {
+        val bookHash = book.hash?.takeIf { it.isNotBlank() } ?: return
+        viewModelScope.launch {
+            val result = similarBooksSource.fetch(book.id, bookHash, book.title)
+            if (result is AppResult.Success) {
+                _similarBooks.value = result.value.filterNot { it.id == book.id }
             }
         }
     }

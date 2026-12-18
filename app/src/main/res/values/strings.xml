@@ -93,6 +93,7 @@
     <string name="detail_info_isbn13">ISBN-13</string>
     <string name="detail_info_categories">分类</string>
     <string name="detail_expand">展开</string>
+    <string name="detail_more_actions">更多操作</string>
     <string name="detail_collapse">收起</string>
     <string name="detail_similar">相似书籍</string>
     <string name="detail_open">进入</string>

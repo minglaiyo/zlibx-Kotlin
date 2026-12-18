@@ -808,6 +808,7 @@ private fun AppNavHost(
                 onOpenSimilar = { bookId, hash, title ->
                     navController.navigate("$SIMILAR_ROUTE/$bookId/${Uri.encode(hash)}/${Uri.encode(title)}")
                 },
+                onOpenBookDetail = { bookId, hash, title -> openDetail(bookId, hash, title) },
                 onOpenComments = { bookId, title ->
                     navController.navigate("$COMMENTS_ROUTE/$bookId/${Uri.encode(title.ifBlank { "-" })}")
                 },
