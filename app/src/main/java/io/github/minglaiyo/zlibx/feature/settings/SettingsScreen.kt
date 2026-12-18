@@ -89,6 +89,7 @@ import io.github.minglaiyo.zlibx.core.designsystem.AppRadius
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
 import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
 import io.github.minglaiyo.zlibx.core.designsystem.components.SettingsSection
+import io.github.minglaiyo.zlibx.feature.backup.ui.BackupSection
 
 @Composable
 fun SettingsScreen(
@@ -246,6 +247,11 @@ fun SettingsContent(
                     summary = stringResource(R.string.settings_error_reports_summary),
                     onClick = onOpenErrorReports,
                 )
+            }
+
+            // 备份与恢复
+            SettingsSection(stringResource(R.string.settings_backup)) {
+                BackupSection()
             }
 
             // 关于
