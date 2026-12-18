@@ -84,6 +84,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -800,7 +801,7 @@ private fun HeadingSection(
         }
         // 首屏标签（对照原版：格式 / 大小 / 年份 / 分类，另补语言、页数）。
         // 缺失或为 0 的不显示；格式/年份/语言/分类可点跳搜索。
-        val isZhLocale = Locale.getDefault().language == "zh"
+        val isZhLocale = LocalConfiguration.current.locales[0].language == "zh"
         val pagesLabel = book.pages?.takeIf { it > 0 }
             ?.let { "$it " + stringResource(R.string.detail_pages_unit) }
         val tags = buildList {
@@ -926,7 +927,7 @@ private fun InfoSection(
     val publisher = book.publisher?.takeIf { it.isNotBlank() }
     val categories = book.categories.takeIf { it.isNotEmpty() }
         ?.let { list ->
-            val isZh = Locale.getDefault().language == "zh"
+            val isZh = LocalConfiguration.current.locales[0].language == "zh"
             list.mapIndexed { i, name ->
                 BookCategoryNames.localize(book.categoryIds.getOrNull(i), name, isZh)
             }
