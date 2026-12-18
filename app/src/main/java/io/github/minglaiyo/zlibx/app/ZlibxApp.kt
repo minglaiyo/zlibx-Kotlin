@@ -843,6 +843,9 @@ private fun AppNavHost(
                 onSearchCategory = { category ->
                     navController.navigate("$SEARCH_QUERY_ROUTE/${Uri.encode(category)}")
                 },
+                onOpenCategory = { categoryId, name ->
+                    navController.navigate("$CATEGORY_BOOKS_ROUTE/$categoryId/${Uri.encode(name)}")
+                },
                 onSearchFilters = { query, filters ->
                     // 空查询词用空格占位（路径段不能为空），VM 里按空词处理。
                     val q = Uri.encode(query.ifBlank { " " })

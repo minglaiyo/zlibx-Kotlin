@@ -161,6 +161,10 @@ object EapiBookJson {
             is String -> raw
             else -> "0"
         }
+        // 分类只解析一次：categories 与 categoryIds 平行对齐。
+        val parsedCategories = parseCategories(obj.opt("categories"))
+        val parsedCategoryNames = parsedCategories.map { it.name }
+        val parsedCategoryIds = parsedCategories.map { it.id }
         return BookDetail(
             id = id,
             title = cleanString(obj.opt("title")) ?: "",
@@ -179,9 +183,8 @@ object EapiBookJson {
                 else -> null
             },
             language = cleanString(obj.opt("language")),
-            categories = obj.optJSONArray("categories")?.let { array ->
-                (0 until array.length()).mapNotNull { i -> cleanString(array.opt(i)) }
-            } ?: emptyList(),
+            categories = parsedCategoryNames,
+            categoryIds = parsedCategoryIds,
             pages = when (val raw = obj.opt("pages")) {
                 is Number -> raw.toInt()
                 is String -> raw.toIntOrNull()
@@ -210,5 +213,68 @@ object EapiBookJson {
                 },
             readOnlineUrl = cleanString(obj.opt("readOnlineUrl")),
         )
+    }
+
+    /** 解析结果项：id 可空（纯名称字符串形态没有 id）。 */
+    private data class ParsedCategory(val id: Int?, val name: String)
+
+    /**
+     * 站点分类解析。eAPI 的 `categories` 是 **{id: 名称} 映射**
+     * （对照原版 zlibx book_info_section.dart 注释与 parseBookCategories
+     * 正则解析），不是字符串数组——旧实现按数组读，分类永远为空。
+     * 兼容三种形态：
+     * - JSON 对象 `{"307":"History - World history"}`（按 id 数字序输出）
+     * - 字符串数组（旧兼容）
+     * - 字符串 `{307: History - World history}` / 纯名称（对照原版
+     *   parseBookCategories 的正则切分，保留名称内逗号）
+     */
+    private fun parseCategories(raw: Any?): List<ParsedCategory> {
+        return when (raw) {
+            is JSONObject -> {
+                val keys = raw.keys().asSequence()
+                    .mapNotNull { it.toIntOrNull() }
+                    .sorted()
+                    .toList()
+                keys.mapNotNull { key ->
+                    val name = cleanString(raw.opt(key.toString()))
+                    if (name.isNullOrBlank()) null else ParsedCategory(key, name)
+                }
+            }
+            is org.json.JSONArray -> {
+                (0 until raw.length()).mapNotNull { i ->
+                    val name = cleanString(raw.opt(i))
+                    if (name.isNullOrBlank()) null else ParsedCategory(null, name)
+                }
+            }
+            is String -> parseCategoriesText(raw)
+            else -> emptyList()
+        }
+    }
+
+    /** 原版 parseBookCategories 的等价实现：`{id: Name, ...}` 或纯名称。 */
+    private fun parseCategoriesText(text: String): List<ParsedCategory> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed == "{}") return emptyList()
+        val body = if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+            trimmed.substring(1, trimmed.length - 1)
+        } else {
+            trimmed
+        }
+        val idPattern = Regex("(\\d+)\\s*:\\s*")
+        val matches = idPattern.findAll(body).toList()
+        if (matches.isEmpty()) {
+            val name = body.trim()
+            return if (name.isEmpty()) emptyList() else listOf(ParsedCategory(null, name))
+        }
+        val out = mutableListOf<ParsedCategory>()
+        for (i in matches.indices) {
+            val start = matches[i].range.last + 1
+            val end = if (i + 1 < matches.size) matches[i + 1].range.first else body.length
+            var name = body.substring(start, end).trim()
+            if (name.endsWith(",")) name = name.substring(0, name.length - 1).trim()
+            if (name.isEmpty()) continue
+            out.add(ParsedCategory(matches[i].groupValues[1].toInt(), name))
+        }
+        return out
     }
 }

@@ -123,6 +123,7 @@ import io.github.minglaiyo.zlibx.feature.detail.ui.DetailStatus
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailViewModel
 import io.github.minglaiyo.zlibx.feature.download.data.DownloadEntity
 import io.github.minglaiyo.zlibx.feature.search.data.EapiBookJson
+import io.github.minglaiyo.zlibx.feature.detail.domain.BookCategoryNames
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import kotlinx.coroutines.launch
@@ -161,6 +162,7 @@ fun DetailScreen(
     onOpenRelatedBooklists: (href: String) -> Unit = {},
     onSearchQuery: (query: String, field: String) -> Unit = { _, _ -> },
     onSearchCategory: (category: String) -> Unit = {},
+    onOpenCategory: (categoryId: String, name: String) -> Unit = { _, _ -> },
     onSearchFilters: (query: String, filters: SearchFilters) -> Unit = { _, _ -> },
     onReadOnline: (url: String, title: String) -> Unit = { _, _ -> },
     viewModel: DetailViewModel = hiltViewModel(),
@@ -262,6 +264,7 @@ fun DetailScreen(
                     onOpenRelatedBooklists = onOpenRelatedBooklists,
                     onSearchQuery = onSearchQuery,
                     onSearchCategory = onSearchCategory,
+                    onOpenCategory = onOpenCategory,
                     onSearchFilters = onSearchFilters,
                     onLongPressCover = { hdCover = it },
                     onAddBooklist = { showAddBooklist = true },
@@ -483,6 +486,7 @@ private fun DetailBody(
     onOpenRelatedBooklists: (href: String) -> Unit,
     onSearchQuery: (query: String, field: String) -> Unit,
     onSearchCategory: (category: String) -> Unit,
+    onOpenCategory: (categoryId: String, name: String) -> Unit,
     onSearchFilters: (query: String, filters: SearchFilters) -> Unit,
     onLongPressCover: (String) -> Unit,
     onAddBooklist: () -> Unit,
@@ -512,6 +516,7 @@ private fun DetailBody(
                     book = book,
                     onOpenAuthor = onOpenAuthor,
                     onSearchCategory = onSearchCategory,
+                    onOpenCategory = onOpenCategory,
                     onSearchFilters = onSearchFilters,
                 )
             }
@@ -743,6 +748,7 @@ private fun HeadingSection(
     book: BookDetail,
     onOpenAuthor: (author: String) -> Unit,
     onSearchCategory: (category: String) -> Unit,
+    onOpenCategory: (categoryId: String, name: String) -> Unit,
     onSearchFilters: (query: String, filters: SearchFilters) -> Unit,
 ) {
     var titleExpanded by remember(book.id) { mutableStateOf(false) }
@@ -793,6 +799,7 @@ private fun HeadingSection(
         }
         // 首屏标签（对照原版：格式 / 大小 / 年份 / 分类，另补语言、页数）。
         // 缺失或为 0 的不显示；格式/年份/语言/分类可点跳搜索。
+        val isZhLocale = Locale.getDefault().language == "zh"
         val pagesLabel = book.pages?.takeIf { it > 0 }
             ?.let { "$it " + stringResource(R.string.detail_pages_unit) }
         val tags = buildList {
@@ -806,7 +813,14 @@ private fun HeadingSection(
                 add(Tag(year.toString(), filters = SearchFilters(yearFrom = year, yearTo = year)))
             }
             book.categories.firstOrNull()?.takeIf { it.isNotBlank() }?.let { cat ->
-                add(Tag(cat, category = cat))
+                val catId = book.categoryIds.firstOrNull()
+                add(
+                    Tag(
+                        BookCategoryNames.localize(catId, cat, isZhLocale),
+                        category = cat,
+                        categoryId = catId,
+                    ),
+                )
             }
             book.language?.takeIf { it.isNotBlank() }?.let { raw ->
                 add(Tag(localizedLanguage(raw), filters = SearchFilters(language = raw.trim().lowercase(Locale.ROOT))))
@@ -826,8 +840,12 @@ private fun HeadingSection(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.clickable(enabled = clickable) {
-                            tag.category?.let(onSearchCategory)
-                                ?: tag.filters?.let { onSearchFilters("", it) }
+                            when {
+                                tag.categoryId != null ->
+                                    onOpenCategory(tag.categoryId.toString(), tag.label)
+                                tag.category != null -> onSearchCategory(tag.category)
+                                tag.filters != null -> onSearchFilters("", tag.filters)
+                            }
                         },
                     ) {
                         Text(
@@ -904,7 +922,13 @@ private fun InfoSection(
     val year = book.year?.takeIf { it > 0 }?.toString()
     val language = book.language?.takeIf { it.isNotBlank() }?.let(::localizedLanguage)
     val publisher = book.publisher?.takeIf { it.isNotBlank() }
-    val categories = book.categories.takeIf { it.isNotEmpty() }?.joinToString(" / ")
+    val categories = book.categories.takeIf { it.isNotEmpty() }
+        ?.let { list ->
+            val isZh = Locale.getDefault().language == "zh"
+            list.mapIndexed { i, name ->
+                BookCategoryNames.localize(book.categoryIds.getOrNull(i), name, isZh)
+            }
+        }?.joinToString(" / ")
     val hasInfo = listOf(
         pages, book.series, book.edition, publisher, year, language,
         book.isbn10, book.isbn13, categories,
@@ -1258,6 +1282,7 @@ private data class Tag(
     val label: String,
     val filters: SearchFilters? = null,
     val category: String? = null,
+    val categoryId: Int? = null,
 )
 
 @Composable
