@@ -17,6 +17,7 @@ interface SettingsRepository {
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setDynamicColor(enabled: Boolean)
     suspend fun setWifiOnlyDownloads(enabled: Boolean)
+    suspend fun setBookGridMode(grid: Boolean)
 }
 
 class DataStoreSettingsRepository @Inject constructor(
@@ -33,6 +34,7 @@ class DataStoreSettingsRepository @Inject constructor(
                 themeMode = ThemeMode.fromKey(prefs[Keys.THEME_MODE]),
                 dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
                 wifiOnlyDownloads = prefs[Keys.WIFI_ONLY_DOWNLOADS] ?: true,
+                bookGridMode = prefs[Keys.BOOK_GRID_MODE] ?: true,
             )
         }
 
@@ -48,9 +50,14 @@ class DataStoreSettingsRepository @Inject constructor(
         dataStore.edit { it[Keys.WIFI_ONLY_DOWNLOADS] = enabled }
     }
 
+    override suspend fun setBookGridMode(grid: Boolean) {
+        dataStore.edit { it[Keys.BOOK_GRID_MODE] = grid }
+    }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val WIFI_ONLY_DOWNLOADS = booleanPreferencesKey("wifi_only_downloads")
+        val BOOK_GRID_MODE = booleanPreferencesKey("book_grid_mode")
     }
 }

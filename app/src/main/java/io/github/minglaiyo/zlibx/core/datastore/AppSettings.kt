@@ -16,4 +16,6 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
     val wifiOnlyDownloads: Boolean = true,
+    /** 书籍列表视图：true 网格，false 列表。全局记住用户选择。 */
+    val bookGridMode: Boolean = true,
 )
