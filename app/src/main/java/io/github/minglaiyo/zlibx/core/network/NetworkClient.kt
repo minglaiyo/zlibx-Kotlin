@@ -250,20 +250,30 @@ class NetworkClient @Inject constructor(
         val responseResult = execute(request, client)
         return when (responseResult) {
             is AppResult.Failure -> responseResult
-            is AppResult.Success -> responseResult.value.use { response ->
-                val body = try {
-                    response.body?.string() ?: ""
-                } catch (e: IOException) {
-                    return fail(NetworkErrorMapper.fromThrowable(e), request = request)
-                } catch (e: CancellationException) {
-                    throw e
+            is AppResult.Success -> {
+                // 响应体读取与连接释放必须在 IO 线程完成：body 挂在 TLS
+                // socket 上，在主线程读 / close（TLS close_notify 也是网络写）
+                // 会触发 NetworkOnMainThreadException。
+                val response = responseResult.value
+                val read = withContext(Dispatchers.IO) {
+                    try {
+                        BodyRead.Done(response.use { it.body?.string() ?: "" })
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        BodyRead.Failed(e)
+                    }
                 }
-                try {
-                    AppResult.Success(parse(body))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    fail(NetworkErrorMapper.parseError(e), request = request)
+                when (read) {
+                    is BodyRead.Failed ->
+                        fail(NetworkErrorMapper.fromThrowable(read.error), request = request)
+                    is BodyRead.Done -> try {
+                        AppResult.Success(parse(read.body))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        fail(NetworkErrorMapper.parseError(e), request = request)
+                    }
                 }
             }
         }
@@ -271,26 +281,44 @@ class NetworkClient @Inject constructor(
 
     private suspend fun execute(request: Request, client: OkHttpClient? = null): AppResult<Response> {
         return try {
-            val response = withContext(Dispatchers.IO) {
-                (client ?: okHttpClient).newCall(request).execute()
+            // 建立连接、读错误体、关闭响应全部留在 IO 线程：非 2xx 时
+            // peekBody 要读 socket、close 要发 TLS close_notify，回到主线程
+            // 做这些会直接触发 NetworkOnMainThreadException（2026-12-18 崩溃）。
+            val outcome = withContext(Dispatchers.IO) {
+                val response = (client ?: okHttpClient).newCall(request).execute()
+                if (response.isSuccessful) {
+                    ExecuteOutcome.Success(response)
+                } else {
+                    // 读一段错误体（上限 16KB）再关：eapi 的拒绝语义在 body 里，
+                    // 状态码只有一半信息（403 "Please login" vs "Invalid
+                    // credentials" 是完全不同的两个问题）。
+                    val errorBody = runCatching {
+                        response.peekBody(MAX_ERROR_BODY_BYTES).string()
+                    }.getOrNull()
+                    val error = NetworkErrorMapper.fromResponse(response, errorBody)
+                    runCatching { response.close() }
+                    ExecuteOutcome.Failure(error)
+                }
             }
-            if (!response.isSuccessful) {
-                // 读一段错误体（上限 16KB）再关：eapi 的拒绝语义在 body 里，
-                // 状态码只有一半信息（403 "Please login" vs "Invalid
-                // credentials" 是完全不同的两个问题）。
-                val errorBody = runCatching { response.peekBody(MAX_ERROR_BODY_BYTES).string() }
-                    .getOrNull()
-                val error = NetworkErrorMapper.fromResponse(response, errorBody)
-                response.close()
-                fail(error, request = request)
-            } else {
-                AppResult.Success(response)
+            when (outcome) {
+                is ExecuteOutcome.Success -> AppResult.Success(outcome.response)
+                is ExecuteOutcome.Failure -> fail(outcome.error, request = request)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             fail(NetworkErrorMapper.fromThrowable(e), request = request)
         }
+    }
+
+    private sealed interface ExecuteOutcome {
+        class Success(val response: Response) : ExecuteOutcome
+        class Failure(val error: AppError) : ExecuteOutcome
+    }
+
+    private sealed interface BodyRead {
+        class Done(val body: String) : BodyRead
+        class Failed(val error: Exception) : BodyRead
     }
 
     /**

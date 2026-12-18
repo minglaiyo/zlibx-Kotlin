@@ -2,6 +2,9 @@ package io.github.minglaiyo.zlibx.core.network
 
 import io.github.minglaiyo.zlibx.core.auth.SessionCookieInterceptor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -53,6 +56,13 @@ class LineSpeedTester @Inject constructor(
         writeTimeout(PROBE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
     }.build()
 
+    /**
+     * 取消探测专用作用域：`call.cancel()` 会立刻关闭底层 TLS socket
+     * （close_notify 是网络写），协程取消往往发生在主线程，直接调用会
+     * 触发 NetworkOnMainThreadException，统一丢到 IO 线程执行。
+     */
+    private val cancelScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun test(urls: List<String>): Flow<LineTestResult> = channelFlow {
         val semaphore = Semaphore(CONCURRENCY)
         coroutineScope {
@@ -93,7 +103,11 @@ class LineSpeedTester @Inject constructor(
             .get()
             .build()
         val call = probeClient.newCall(request)
-        continuation.invokeOnCancellation { runCatching { call.cancel() } }
+        // invokeOnCancellation 在取消协程的线程（常为主线程）执行，
+        // call.cancel() 的 socket close 必须在 IO 线程做（见 cancelScope）。
+        continuation.invokeOnCancellation {
+            cancelScope.launch { runCatching { call.cancel() } }
+        }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (continuation.isActive) continuation.resume(null)
