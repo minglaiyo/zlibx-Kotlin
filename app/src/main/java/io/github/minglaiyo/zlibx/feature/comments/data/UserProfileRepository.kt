@@ -78,7 +78,7 @@ class UserProfileRepository @Inject constructor(
         return BooklistCard(
             id = idAttr,
             name = name,
-            description = el.attr("description").trim(),
+            description = HtmlText.toPlainText(el.attr("description")).orEmpty(),
             author = el.attr("author").trim().ifEmpty { el.attr("authorprofile").trim() },
             authorProfile = el.attr("authorprofile").trim(),
             count = el.attr("quantity").trim().toIntOrNull(),

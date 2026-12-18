@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -876,12 +875,15 @@ private fun NavGraphBuilder.sharedPage(
             LocalAnimatedContentScope provides this,
             LocalSharedKeyRegistry provides registry,
         ) {
-            // 页面容器圆角裁剪：预测性返回/转场缩放时窗口边缘是圆角，
-            // 静止时圆角外露出 Scaffold 背景色，与页面背景一致不违和。
+            // 页面容器不做常驻圆角裁剪：固定 28dp 与真机屏幕圆角
+            // 不适配，静止时四角露出窗口底色成白边（真机 2026-12-18）。
+            // 现有转场拿不到预测性返回手势进度（AppTransitions 只是
+            // pivot 近似），无法只在手势中按进度加圆角，故去掉裁剪、
+            // 保留缩放/位移；窗口底色在 MainActivity 同步为页面背景，
+            // 转场缩放露出时也不发白。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(28.dp))
                     .background(MaterialTheme.colorScheme.background),
             ) {
                 content(entry)
