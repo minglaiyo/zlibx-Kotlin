@@ -4,14 +4,11 @@ import android.app.Activity
 import android.net.Uri
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -36,7 +33,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -82,7 +78,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.window.layout.WindowMetricsCalculator
-import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
+import io.github.minglaiyo.zlibx.core.datastore.PageTransitionStyle
 import io.github.minglaiyo.zlibx.core.designsystem.AppSizes
 import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
 import io.github.minglaiyo.zlibx.core.ui.LocalSharedCoverClickState
@@ -137,8 +133,11 @@ import kotlinx.coroutines.launch
  * - 转场策略封装在 [AppTransitions]，不绑定实验 API。
  */
 @Composable
-fun ZlibxApp() {
+fun ZlibxApp(transitionStyle: PageTransitionStyle = PageTransitionStyle.Default) {
     val navController = rememberNavController()
+    // 转场风格来自设置（DataStore）。转场 lambda 在每次导航开始时执行，
+    // 用 rememberUpdatedState 保证切换设置后下一次转场立刻生效。
+    val currentTransitionStyle = rememberUpdatedState(transitionStyle)
     val sharedCoverClickState = remember { SharedCoverClickState() }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -244,6 +243,7 @@ fun ZlibxApp() {
                                     openDetail = openDetail,
                                     openBooklist = openBooklist,
                                     openBooklistCard = openBooklistCard,
+                                    transitionStyle = { currentTransitionStyle.value },
                                 )
                             }
                         }
@@ -539,22 +539,23 @@ private fun AppNavHost(
     openDetail: (String, String, String?) -> Unit,
     openBooklist: (RelatedBooklist) -> Unit,
     openBooklistCard: (BooklistCard, Boolean) -> Unit,
+    transitionStyle: () -> PageTransitionStyle = { PageTransitionStyle.Default },
 ) {
     NavHost(
         navController = navController,
         startDestination = TopLevelDestination.SEARCH.route,
         modifier = modifier,
-        enterTransition = { AppTransitions.forwardEnter() },
-        exitTransition = { AppTransitions.forwardExit() },
-        popEnterTransition = { AppTransitions.popEnter() },
-        popExitTransition = { AppTransitions.popExit() },
+        enterTransition = { AppTransitions.forwardEnter(transitionStyle()) },
+        exitTransition = { AppTransitions.forwardExit(transitionStyle()) },
+        popEnterTransition = { AppTransitions.popEnter(transitionStyle()) },
+        popExitTransition = { AppTransitions.popExit(transitionStyle()) },
     ) {
         // 首页（发现 / 推荐页）：搜索胶囊 + HOT/NEW 快捷入口 + 随机
         // 推荐流，布局逻辑对齐 Flutter 原版 HomeTab。
         page(
             route = TopLevelDestination.SEARCH.route,
-            enterTransition = { AppTransitions.topLevelEnter() },
-            exitTransition = { AppTransitions.topLevelExit() },
+            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
+            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
         ) {
             HomeScreen(
                 onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) },
@@ -633,14 +634,14 @@ private fun AppNavHost(
         }
         page(
             route = TopLevelDestination.LIBRARY.route,
-            enterTransition = { AppTransitions.topLevelEnter() },
-            exitTransition = { AppTransitions.topLevelExit() },
+            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
+            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
         ) { LibraryScreen(onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) }) }
         // 账号页（原「收藏」tab）：资料卡 + 我的图书馆/书单/历史/下载入口。
         page(
             route = TopLevelDestination.ACCOUNT.route,
-            enterTransition = { AppTransitions.topLevelEnter() },
-            exitTransition = { AppTransitions.topLevelExit() },
+            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
+            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
         ) {
             AccountScreen(
                 onOpenFavorites = { navController.navigate(FAVORITE_BOOKS_ROUTE) },
@@ -666,8 +667,8 @@ private fun AppNavHost(
         }
         page(
             route = TopLevelDestination.SETTINGS.route,
-            enterTransition = { AppTransitions.topLevelEnter() },
-            exitTransition = { AppTransitions.topLevelExit() },
+            enterTransition = { AppTransitions.topLevelEnter(transitionStyle()) },
+            exitTransition = { AppTransitions.topLevelExit(transitionStyle()) },
         ) {
             SettingsScreen(
                 onOpenLines = { navController.navigate(LINES_ROUTE) },
@@ -868,8 +869,12 @@ private fun AppNavHost(
 }
 
 /**
- * NavHost 目的地包装：页面容器统一铺背景色（转场淡入淡出时
- * 不露窗口底色）。其余参数透传，路由、参数与转场不变。
+ * NavHost 目的地包装：页面容器只统一铺背景色（转场滑动/缩放时不露
+ * 窗口底色），不再挂 graphicsLayer、不读转场进度、不做任何圆角裁剪。
+ *
+ * 旧版在这里按返回进度给整页做全屏圆角 clipping，每帧都要离屏裁剪，
+ * 是返回卡顿的主要来源；现在转场成本全部收拢在 AppTransitions 的
+ * translation/fade/scale 上，页面容器本身零开销。
  */
 private fun NavGraphBuilder.page(
     route: String,
@@ -884,40 +889,9 @@ private fun NavGraphBuilder.page(
         enterTransition = enterTransition,
         exitTransition = exitTransition,
     ) { entry ->
-        // 返回转场进度：与 popExit 缩放同 spec（手势 seek 驱动，松手补尾）。
-        val exitProgress = transition.animateFloat(
-            transitionSpec = {
-                tween(
-                    durationMillis = AppMotion.Navigation.Pop,
-                    easing = AppMotion.PopEasing,
-                )
-            },
-            label = "pageExitProgress",
-        ) { state -> if (state == EnterExitState.PostExit) 1f else 0f }
-        // 预测性返回圆角：只在这一条**结构不变**的 graphicsLayer 修饰符里
-        // 读进度（绘制阶段），不再按 targetState 切换调制符链——
-        // 旧写法在返回第一帧重组整页并替换 Box 的 modifier 链，和
-        // 下层页面重建叠加成首帧长帧（返回卡顿的主因之一）。
-        // 圆角形状按 1/32 档预生成，动画期间零 Shape 分配。
-        // 静止 progress=0 时 clip=false、不设 shape，绝不常驻裁剪
-        // （固定 28dp 与真机屏幕圆角不适配，静止四角露白边，2026-12-18）。
-        // 不另设 PredictiveBackHandler，避免与 NavHost 内部 seekable
-        // 转场双重驱动。
-        val cornerShapes = remember {
-            Array(33) { i -> RoundedCornerShape(28.dp * (i / 32f)) }
-        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    val progress = exitProgress.value
-                    if (progress > 0f) {
-                        clip = true
-                        shape = cornerShapes[(progress * 32f).roundToInt().coerceIn(0, 32)]
-                    } else if (clip) {
-                        clip = false
-                    }
-                }
                 .background(MaterialTheme.colorScheme.background),
         ) {
             content(entry)

@@ -63,14 +63,12 @@ object AppMotion {
     }
 
     /**
-     * 页面转场专用时长：前进/顶层纯淡入淡出 150ms；返回纯缩放 220ms。
-     * 返回原为 120ms，约 7 帧（60Hz）：返回第一帧要重建下层页面与
-     * 底栏，只要丢 1~2 帧整段动画就被吃掉，观感是「卡一下直接跳回」。
-     * 220ms + PopEasing 减速曲线让起势明确、收尾柔和；预测性返回
-     * 手势 seek 仍按进度驱动，松手只补剩余进度。
+     * 页面转场专用时长：前进（淡入/滑动）180ms；返回（滑动/缩放）220ms；
+     * 顶层切换淡入淡出 150ms。四种转场风格共用这组时长（见 AppTransitions），
+     * 只切换整页的位移/淡化/缩放策略，不再按风格分别调曲线。
      */
     object Navigation {
-        const val Forward = 150
+        const val Forward = 180
         const val Pop = 220
         const val TopLevel = 150
     }

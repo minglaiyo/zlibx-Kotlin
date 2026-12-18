@@ -129,6 +129,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     }
 
+    fun setTransitionStyle(style: io.github.minglaiyo.zlibx.core.datastore.PageTransitionStyle) {
+        viewModelScope.launch { settingsRepository.setTransitionStyle(style) }
+    }
+
     fun setDynamicColor(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setDynamicColor(enabled) }
     }
