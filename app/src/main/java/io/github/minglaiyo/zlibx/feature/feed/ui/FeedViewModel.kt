@@ -11,6 +11,7 @@ import io.github.minglaiyo.zlibx.feature.favorites.data.FavoritesLocalStore
 import io.github.minglaiyo.zlibx.feature.feed.data.FeedRepository
 import io.github.minglaiyo.zlibx.feature.feed.data.FeedShownHistory
 import io.github.minglaiyo.zlibx.feature.feed.data.RandomFeedRepository
+import io.github.minglaiyo.zlibx.feature.feed.domain.FeedDedupRules
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,9 +47,11 @@ data class FeedUiState(
  * 信息流 ViewModel。分页骨架对照 Flutter 版 feed_controller.dart 的
  * PagedFeedController：
  *
- * - 累积信息流：上滑 loadMore 顺序吃页、按 id 去重，整页全是重复就
- *   自动翻到下一个有新书的页；页空 = 源耗尽（hasMore 收口）；页失败
- *   = 保持 hasMore 与游标，下次滚动原地重试（显示明文提示）。
+ * - 累积信息流：首屏与续页都去重（同 id、或同书名+作者的不同格式/
+ *   版本条目都算同一本书，见 [FeedDedupRules]）；上滑 loadMore 顺序
+ *   吃页，整页全是重复就自动翻到下一个有新书的页；页空 = 源耗尽
+ *   （hasMore 收口）；页失败 = 保持 hasMore 与游标，下次滚动原地重试
+ *   （显示明文提示）。
  * - 续页上限 15 页（原版 maxLoadMorePages：深页换来的多样性和把信息
  *   流拖没的速度不成比例）。
  * - 热门：第 1 页 eapi 快照（回退 popular 搜索），续页从搜索第 1 页起；
@@ -74,7 +77,6 @@ class FeedViewModel @Inject constructor(
     val uiState: StateFlow<FeedUiState> = _uiState
 
     private var nextPage = 1
-    private val seenIds = LinkedHashSet<String>()
     private var loadMoreJob: kotlinx.coroutines.Job? = null
 
     init {
@@ -108,13 +110,14 @@ class FeedViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = fetchFirstPage()) {
                 is AppResult.Success -> {
-                    if (result.value.isNotEmpty()) {
-                        seed(result.value)
+                    val books = FeedDedupRules.dedupe(result.value)
+                    if (books.isNotEmpty()) {
+                        seed(books)
                         _uiState.value = _uiState.value.copy(
-                            books = result.value,
+                            books = books,
                             loading = false,
                             refreshing = false,
-                            hasMore = type != FeedType.RANDOM || result.value.size >= RANDOM_HAS_MORE_THRESHOLD,
+                            hasMore = type != FeedType.RANDOM || books.size >= RANDOM_HAS_MORE_THRESHOLD,
                             error = null,
                             message = null,
                         )
@@ -192,9 +195,7 @@ class FeedViewModel @Inject constructor(
                         exhausted = true
                         break
                     }
-                    for (book in books) {
-                        if (seenIds.add(book.id)) added.add(book)
-                    }
+                    added += FeedDedupRules.unseen(_uiState.value.books + added, books)
                     if (added.isEmpty()) page++ // 整页重复：跳到下一页
                 }
             }
@@ -218,10 +219,7 @@ class FeedViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(loadingMore = false, hasMore = false)
                     return
                 }
-                val added = mutableListOf<SearchBook>()
-                for (book in result.value) {
-                    if (seenIds.add(book.id)) added.add(book)
-                }
+                val added = FeedDedupRules.unseen(_uiState.value.books, result.value)
                 shownHistory.recordShown(result.value.map { it.id })
                 _uiState.value = _uiState.value.copy(
                     books = _uiState.value.books + added,
@@ -239,7 +237,7 @@ class FeedViewModel @Inject constructor(
     private fun applyFirstPage(result: AppResult<List<SearchBook>>) {
         when (result) {
             is AppResult.Success -> {
-                val books = result.value
+                val books = FeedDedupRules.dedupe(result.value)
                 if (books.isNotEmpty()) {
                     seed(books)
                     _uiState.value = _uiState.value.copy(
@@ -265,8 +263,6 @@ class FeedViewModel @Inject constructor(
     }
 
     private fun seed(books: List<SearchBook>) {
-        seenIds.clear()
-        seenIds.addAll(books.map { it.id })
         nextPage = when (type) {
             // 热门第 1 页不是搜索源本身 → 续页从搜索第 1 页续（原版同款）。
             FeedType.POPULAR -> 1

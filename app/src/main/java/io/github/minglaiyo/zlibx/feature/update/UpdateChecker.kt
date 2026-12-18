@@ -35,31 +35,41 @@ object UpdateChecker {
             .build()
     }
 
+    /**
+     * 生产恒为 true。单测关掉后 [check] 直接返回 null、不发请求：
+     * HomeViewModel 构造时会顺带查一次更新，真请求若在测试结束后才返回，
+     * 切回已撤销的 Main 派发器时会在线程上抛未捕获异常、砸到后面的测试。
+     */
+    internal var enabled: Boolean = true
+
     /** 检查最新 Release；失败返回 null（断网/墙/限流都不打扰用户）。 */
-    suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
-        runCatching {
-            val request = Request.Builder()
-                .url(RELEASES_LATEST_URL)
-                .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "zlibx-kotlin/${BuildConfig.VERSION_NAME}")
-                .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching null
-                val body = response.body?.string().orEmpty()
-                if (body.isEmpty()) return@runCatching null
-                val json = JSONObject(body)
-                val tag = json.optString("tag_name").trim().ifEmpty { return@runCatching null }
-                val latest = normalize(tag)
-                val current = normalize(BuildConfig.VERSION_NAME)
-                UpdateInfo(
-                    latestVersion = tag,
-                    releaseName = json.optString("name").trim().ifEmpty { tag },
-                    releaseNotes = json.optString("body").trim(),
-                    releaseUrl = json.optString("html_url").trim(),
-                    isNewer = isNewer(latest, current),
-                )
-            }
-        }.getOrNull()
+    suspend fun check(): UpdateInfo? {
+        if (!enabled) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(RELEASES_LATEST_URL)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "zlibx-kotlin/${BuildConfig.VERSION_NAME}")
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@runCatching null
+                    val body = response.body?.string().orEmpty()
+                    if (body.isEmpty()) return@runCatching null
+                    val json = JSONObject(body)
+                    val tag = json.optString("tag_name").trim().ifEmpty { return@runCatching null }
+                    val latest = normalize(tag)
+                    val current = normalize(BuildConfig.VERSION_NAME)
+                    UpdateInfo(
+                        latestVersion = tag,
+                        releaseName = json.optString("name").trim().ifEmpty { tag },
+                        releaseNotes = json.optString("body").trim(),
+                        releaseUrl = json.optString("html_url").trim(),
+                        isNewer = isNewer(latest, current),
+                    )
+                }
+            }.getOrNull()
+        }
     }
 
     /** 去掉 v/Version 前缀与空白。 */
