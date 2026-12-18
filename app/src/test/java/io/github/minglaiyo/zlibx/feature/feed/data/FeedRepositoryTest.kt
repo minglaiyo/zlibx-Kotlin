@@ -1,5 +1,6 @@
 package io.github.minglaiyo.zlibx.feature.feed.data
 
+import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.network.BaseUrlRepository
 import io.github.minglaiyo.zlibx.core.network.DiamWallInterceptor
 import io.github.minglaiyo.zlibx.core.network.HeaderInterceptor
@@ -24,7 +25,7 @@ import org.junit.Test
 
 /**
  * 信息流数据层契约测试：热门快照→搜索回退、最新 date 搜索请求形态、
- * 分类页解析、两级抽样与页码窗口。
+ * 分类页解析、两级抽样与页码窗口、随机批去重。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FeedRepositoryTest {
@@ -43,6 +44,7 @@ class FeedRepositoryTest {
 
     private lateinit var server: MockWebServer
     private lateinit var repo: FeedRepository
+    private lateinit var randomRepo: RandomFeedRepository
 
     private fun booksJson(vararg ids: Long, totalPages: Int = 2) = """
         {"success":1,"books":[${ids.joinToString(",") { id ->
@@ -66,7 +68,9 @@ class FeedRepositoryTest {
             writeTimeoutMillis = 2_000,
         )
         val baseUrlRepository = FakeBaseUrlRepository(server.url("/").toString())
-        repo = FeedRepository(NetworkClient(okHttpClient, baseUrlRepository))
+        val networkClient = NetworkClient(okHttpClient, baseUrlRepository)
+        repo = FeedRepository(networkClient)
+        randomRepo = RandomFeedRepository(networkClient, FeedShownHistory())
     }
 
     @After
@@ -159,6 +163,32 @@ class FeedRepositoryTest {
         val body = server.takeRequest().body.readUtf8()
         assertTrue("chinese candidate on page 2: $body", body.contains("languages%5B%5D=chinese"))
         assertTrue(body.contains("page=2"))
+    }
+
+    @Test
+    fun `random batch collapses same-book format twins before filling the batch`() = runTest {
+        // 一页 50 条里 25 本书各有 epub/pdf 两条（实测形态）：去重在截取
+        // 目标数之前做，一批是 25 本不同的书，而不是 50 条里一半重复。
+        val cards = (1..25).joinToString("\n") { n ->
+            val epubId = n * 2 - 1
+            val pdfId = n * 2
+            """<div class="book-item"><z-bookcard id="$epubId" href="/book/h$epubId/b.html" extension="epub">
+                  <div slot="title">书 $n</div><div slot="author">作者 $n</div></z-bookcard></div>
+                <div class="book-item"><z-bookcard id="$pdfId" href="/book/h$pdfId/b.html" extension="pdf">
+                  <div slot="title">书 $n</div><div slot="author">作者 $n</div></z-bookcard></div>"""
+        }
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setBody("""<html><body><div id="searchResultBox">$cards</div></body></html>"""),
+        )
+
+        val result = randomRepo.fetchBatch(excludeIds = emptySet())
+
+        assertTrue(result is AppResult.Success)
+        val books = (result as AppResult.Success).value
+        assertEquals((1..25).map { (it * 2 - 1).toString() }, books.map { it.id })
+        // 页满 50 条就不再顺取下一页。
+        assertEquals(1, server.requestCount)
     }
 }
 

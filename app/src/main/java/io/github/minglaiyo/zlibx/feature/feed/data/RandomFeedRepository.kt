@@ -4,6 +4,7 @@ import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
+import io.github.minglaiyo.zlibx.feature.feed.domain.FeedDedupRules
 import io.github.minglaiyo.zlibx.feature.search.data.MirrorProvider
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
@@ -111,9 +112,9 @@ class RandomFeedRepository @Inject constructor(
             lastPage = page
             fetches++
         }
-        // 按 id 去重（页间可能重叠），再跳过排除名单，不足用看过的补。
-        val seen = linkedSetOf<String>()
-        val deduped = fetched.filter { seen.add(it.id) }
+        // 去重（页间可能重叠；同一本书的多个格式是不同 id 的条目），
+        // 再跳过排除名单，不足用看过的补。
+        val deduped = FeedDedupRules.dedupe(fetched)
         val unseen = deduped.filter { it.id !in excludeIds }
         val recycled = deduped.filter { it.id in excludeIds }
         return AppResult.Success((unseen + recycled).take(RANDOM_FEED_TARGET))

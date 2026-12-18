@@ -10,6 +10,7 @@ import io.github.minglaiyo.zlibx.core.common.userFacingText
 import io.github.minglaiyo.zlibx.feature.favorites.data.FavoritesLocalStore
 import io.github.minglaiyo.zlibx.feature.feed.data.FeedShownHistory
 import io.github.minglaiyo.zlibx.feature.feed.data.RandomFeedRepository
+import io.github.minglaiyo.zlibx.feature.feed.domain.FeedDedupRules
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import io.github.minglaiyo.zlibx.feature.update.UpdateChecker
 import io.github.minglaiyo.zlibx.feature.update.UpdateInfo
@@ -39,8 +40,9 @@ data class HomeUiState(
  *
  * - 首屏/下拉刷新各抽一批全新的（随机抽样：两级抽分类 + 页码窗口，
  *   跳过疲劳名单与本账号收藏）；
- * - 上滑 loadMore 追加新批，按 id 去重、整批重复最多再抽 3 次，
- *   抽不出新书就收口（疲劳名单循环回来了）；
+ * - 首屏与续批都去重（同 id、或同书名+作者的不同格式/版本条目都算
+ *   同一本书，见 [FeedDedupRules]）；上滑 loadMore 追加新批，整批
+ *   重复最多再抽 3 次，抽不出新书就收口（疲劳名单循环回来了）；
  * - 条目到上限（300 本 ≈ 六屏）收口，防无界累积；
  * - 刷新失败静默保旧（别让一次网络抖动掀掉已滚到的流），首屏失败
  *   顶错误页给重试。
@@ -103,10 +105,11 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = fetchBatch()) {
                 is AppResult.Success -> {
-                    if (result.value.isNotEmpty()) {
-                        seed(result.value)
+                    val books = FeedDedupRules.dedupe(result.value)
+                    if (books.isNotEmpty()) {
+                        seed(books)
                         _uiState.value = _uiState.value.copy(
-                            books = result.value,
+                            books = books,
                             loading = false,
                             refreshing = false,
                             hasMore = true,
@@ -153,15 +156,13 @@ class HomeViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _uiState.value = state.copy(loadingMore = true, message = null)
-            val seen = LinkedHashSet(_uiState.value.books.map { it.id })
+            val shown = _uiState.value.books
             var added = mutableListOf<SearchBook>()
             var failed: io.github.minglaiyo.zlibx.core.common.AppError? = null
             for (attempt in 0 until LOAD_MORE_ATTEMPTS) {
                 when (val result = fetchBatch()) {
                     is AppResult.Success -> {
-                        for (book in result.value) {
-                            if (seen.add(book.id)) added.add(book)
-                        }
+                        added += FeedDedupRules.unseen(shown + added, result.value)
                         if (added.isNotEmpty()) break
                     }
                     is AppResult.Failure -> {
@@ -198,7 +199,7 @@ class HomeViewModel @Inject constructor(
     private fun applyFirstPage(result: AppResult<List<SearchBook>>) {
         when (result) {
             is AppResult.Success -> {
-                val books = result.value
+                val books = FeedDedupRules.dedupe(result.value)
                 if (books.isNotEmpty()) {
                     seed(books)
                     _uiState.value = _uiState.value.copy(
