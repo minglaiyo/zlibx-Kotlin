@@ -877,10 +877,9 @@ private fun NavGraphBuilder.sharedPage(
         ) {
             // 页面容器不做常驻圆角裁剪：固定 28dp 与真机屏幕圆角
             // 不适配，静止时四角露出窗口底色成白边（真机 2026-12-18）。
-            // 现有转场拿不到预测性返回手势进度（AppTransitions 只是
-            // pivot 近似），无法只在手势中按进度加圆角，故去掉裁剪、
-            // 保留缩放/位移；窗口底色在 MainActivity 同步为页面背景，
-            // 转场缩放露出时也不发白。
+            // 转场为 shared axis 小位移 + 淡入淡出（AppTransitions），
+            // 不绑定预测性返回手势进度，系统手势本身保留；窗口底色在
+            // MainActivity 同步为页面背景，转场露出时也不发白。
             Box(
                 modifier = Modifier
                     .fillMaxSize()

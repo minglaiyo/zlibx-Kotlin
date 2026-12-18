@@ -26,6 +26,10 @@ object AppMotion {
 
     /** 标准缓动：Material 3 的 emphasized 曲线。 */
     val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+    /** M3 emphasized decelerate：新页面 / 元素进入。 */
+    val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+    /** M3 emphasized accelerate：旧页面 / 元素离开。 */
+    val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
     /** 进入缓动：减速，元素进入视口。 */
     val EnterEasing = EaseOut
     /** 退出缓动：加速，元素离开视口。 */
@@ -59,9 +63,14 @@ object AppMotion {
 
     /** 页面转场专用时长。 */
     object Navigation {
-        const val Forward = 250
-        const val Pop = 250
-        const val TopLevel = 200
+        /** M3 shared axis / fade through 的总时长。 */
+        const val Forward = 300
+        const val Pop = 300
+        const val TopLevel = 300
+        /** 旧页先淡出的时长。 */
+        const val FadeOut = 90
+        /** 新页延迟 [FadeOut] 后淡入的时长。 */
+        const val FadeIn = 210
     }
 
     /** 列表与封面。 */
