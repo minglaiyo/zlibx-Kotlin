@@ -213,11 +213,11 @@
     <string name="settings_dynamic_color_summary">使用系统壁纸配色（Android 12+）</string>
     <string name="settings_transition_title">页面转场</string>
     <string name="settings_transition_slide">滑动（推荐）</string>
-    <string name="settings_transition_slide_summary">新页右滑入、返回右滑出，与系统返回手势方向一致</string>
+    <string name="settings_transition_slide_summary">新页右滑入，下层页左移 22% 并压暗；返回右滑出，下层页滑回原位</string>
     <string name="settings_transition_fade">淡入淡出</string>
-    <string name="settings_transition_fade_summary">双向交叉淡化，无位移与缩放</string>
+    <string name="settings_transition_fade_summary">前进交叉淡化，返回统一滑动退场</string>
     <string name="settings_transition_zoom">缩放</string>
-    <string name="settings_transition_zoom_summary">返回时当前页缩小退场，上一页静置露出</string>
+    <string name="settings_transition_zoom_summary">前进淡入淡出，返回统一滑动退场</string>
     <string name="settings_transition_instant">极速（无动画）</string>
     <string name="settings_transition_instant_summary">直接切换，零转场开销</string>
     <string name="settings_download">下载</string>

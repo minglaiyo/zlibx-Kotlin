@@ -63,14 +63,13 @@ object AppMotion {
     }
 
     /**
-     * 页面转场专用时长：前进（淡入/滑动）180ms；返回（滑动/缩放）220ms；
-     * 顶层切换淡入淡出 150ms。四种转场风格共用这组时长（见 AppTransitions），
-     * 只切换整页的位移/淡化/缩放策略，不再按风格分别调曲线。
+     * 页面转场专用时长：前进 / 返回 / 顶层切换统一 135ms。
+     * 返回统一走滑动（见 AppTransitions），时长与前进一致。
      */
     object Navigation {
-        const val Forward = 180
-        const val Pop = 220
-        const val TopLevel = 150
+        const val Forward = 135
+        const val Pop = 135
+        const val TopLevel = 135
     }
 
     /** 列表与封面。 */

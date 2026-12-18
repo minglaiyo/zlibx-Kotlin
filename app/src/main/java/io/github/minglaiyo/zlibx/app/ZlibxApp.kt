@@ -49,9 +49,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -79,6 +81,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.window.layout.WindowMetricsCalculator
 import io.github.minglaiyo.zlibx.core.datastore.PageTransitionStyle
+import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppSizes
 import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
 import io.github.minglaiyo.zlibx.core.ui.LocalSharedCoverClickState
@@ -541,6 +544,7 @@ private fun AppNavHost(
     openBooklistCard: (BooklistCard, Boolean) -> Unit,
     transitionStyle: () -> PageTransitionStyle = { PageTransitionStyle.Default },
 ) {
+    CompositionLocalProvider(LocalNavHostController provides navController) {
     NavHost(
         navController = navController,
         startDestination = TopLevelDestination.SEARCH.route,
@@ -549,6 +553,11 @@ private fun AppNavHost(
         exitTransition = { AppTransitions.forwardExit(transitionStyle()) },
         popEnterTransition = { AppTransitions.popEnter(transitionStyle()) },
         popExitTransition = { AppTransitions.popExit(transitionStyle()) },
+        // 预测性返回手势必须复用同一套 pop 滑动转场：不传的话
+        // NavHost 会退回默认的 spring 淡入 + 缩放到 0.7，手势预览与
+        // 松手落定两套动画，看起来就是「卡一下突然变样」。
+        predictivePopEnterTransition = { _ -> AppTransitions.popEnter(transitionStyle()) },
+        predictivePopExitTransition = { _ -> AppTransitions.popExit(transitionStyle()) },
     ) {
         // 首页（发现 / 推荐页）：搜索胶囊 + HOT/NEW 快捷入口 + 随机
         // 推荐流，布局逻辑对齐 Flutter 原版 HomeTab。
@@ -866,7 +875,11 @@ private fun AppNavHost(
             )
         }
     }
+    }
 }
+
+/** 当前 NavHostController：仅供页面包装里的压暗遮罩读取返回栈。 */
+private val LocalNavHostController = staticCompositionLocalOf<NavHostController?> { null }
 
 /**
  * NavHost 目的地包装：页面容器只统一铺背景色（转场滑动/缩放时不露
@@ -875,6 +888,10 @@ private fun AppNavHost(
  * 旧版在这里按返回进度给整页做全屏圆角 clipping，每帧都要离屏裁剪，
  * 是返回卡顿的主要来源；现在转场成本全部收拢在 AppTransitions 的
  * translation/fade/scale 上，页面容器本身零开销。
+ *
+ * 额外叠一层被覆盖时的压暗遮罩（借鉴 MyGoolApk 下层页 black/10
+ * scrim）：只在独立小 composable 里读取返回栈，动画值在绘制阶段读，
+ * 不带动页面内容重组，也不影响平移转场。
  */
 private fun NavGraphBuilder.page(
     route: String,
@@ -895,8 +912,41 @@ private fun NavGraphBuilder.page(
                 .background(MaterialTheme.colorScheme.background),
         ) {
             content(entry)
+            PageCoverScrim(entry)
         }
     }
+}
+
+/**
+ * 被覆盖页面上的压暗遮罩：本页仍在返回栈里但不是栈顶时淡入到 10%
+ * 黑，返回松手后随转场淡出。返回栈只在自身重组域内收集。
+ */
+@Composable
+private fun PageCoverScrim(entry: NavBackStackEntry) {
+    val navController = LocalNavHostController.current ?: return
+    val currentTop by navController.currentBackStackEntryAsState()
+    // 被覆盖的只有栈顶下面那一页（转场期间最多只叠两层）：
+    // 它等于 previousBackStackEntry 且本身不是栈顶时压暗；正在退场的
+    // 栈顶页既不是 previous 也不是 current，保持原样不压暗。
+    val covered = remember(currentTop, entry.id) {
+        currentTop?.id != entry.id && navController.previousBackStackEntry?.id == entry.id
+    }
+    val scrimAlpha = animateFloatAsState(
+        targetValue = if (covered) AppTransitions.COVERED_SCRIM_ALPHA else 0f,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = AppMotion.Navigation.Pop,
+            easing = AppMotion.PopEasing,
+        ),
+        label = "pageCoverScrim",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val alpha = scrimAlpha.value
+                if (alpha > 0f) drawRect(Color.Black, alpha = alpha)
+            },
+    )
 }
 
 /** 线路页路由（设置页入口）：测速、按速度自动排序、切换线路、自定义线路。 */
