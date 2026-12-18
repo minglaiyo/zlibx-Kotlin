@@ -1,5 +1,6 @@
 package io.github.minglaiyo.zlibx.feature.search.domain
 
+import io.github.minglaiyo.zlibx.core.common.BookLanguages
 import java.util.Locale
 
 /**
@@ -36,9 +37,10 @@ data class SearchBook(
 ) {
     /** 副行：年份 · 语言 · 格式（大写）· 大小，只拼非空项。 */
     val metaLine: String
+        // 语言转简洁中文名（"Chinese" → 中文），年份/格式/大小原样。
         get() = listOfNotNull(
             year?.toString(),
-            language?.takeIf { it.isNotBlank() },
+            BookLanguages.localized(language),
             format?.takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT),
             sizeText?.takeIf { it.isNotBlank() },
         ).joinToString(" · ")

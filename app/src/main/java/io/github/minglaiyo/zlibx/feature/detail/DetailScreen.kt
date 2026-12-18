@@ -108,6 +108,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import io.github.minglaiyo.zlibx.R
+import io.github.minglaiyo.zlibx.core.common.BookLanguages
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.designsystem.AppSpacing
@@ -823,7 +824,8 @@ private fun HeadingSection(
                 )
             }
             book.language?.takeIf { it.isNotBlank() }?.let { raw ->
-                add(Tag(localizedLanguage(raw), filters = SearchFilters(language = raw.trim().lowercase(Locale.ROOT))))
+                val label = BookLanguages.localized(raw) ?: raw
+                add(Tag(label, filters = SearchFilters(language = raw.trim().lowercase(Locale.ROOT))))
             }
             pagesLabel?.let { add(Tag(it)) }
         }
@@ -920,7 +922,7 @@ private fun InfoSection(
 ) {
     val pages = book.pages?.takeIf { it > 0 }?.toString()
     val year = book.year?.takeIf { it > 0 }?.toString()
-    val language = book.language?.takeIf { it.isNotBlank() }?.let(::localizedLanguage)
+    val language = book.language?.takeIf { it.isNotBlank() }?.let { BookLanguages.localized(it) }
     val publisher = book.publisher?.takeIf { it.isNotBlank() }
     val categories = book.categories.takeIf { it.isNotEmpty() }
         ?.let { list ->
@@ -957,38 +959,6 @@ private fun InfoSection(
 }
 
 /** 语言名/代码本地化：Chinese/zh → 中文；认不出的原样返回。 */
-private fun localizedLanguage(raw: String): String {
-    val key = raw.trim().lowercase(Locale.ROOT)
-    val mapped = when (key) {
-        "chinese", "zh", "zh-cn", "zh-tw", "zh-hans", "zh-hant", "chi", "zho", "中文" -> "中文"
-        "english", "en", "eng" -> "英语"
-        "japanese", "ja", "jpn" -> "日语"
-        "korean", "ko", "kor" -> "韩语"
-        "french", "fr", "fra", "fre" -> "法语"
-        "german", "de", "deu", "ger" -> "德语"
-        "spanish", "es", "spa" -> "西班牙语"
-        "russian", "ru", "rus" -> "俄语"
-        "italian", "it", "ita" -> "意大利语"
-        "portuguese", "pt", "por" -> "葡萄牙语"
-        "arabic", "ar", "ara" -> "阿拉伯语"
-        "hindi", "hi", "hin" -> "印地语"
-        "dutch", "nl", "nld", "dut" -> "荷兰语"
-        "polish", "pl", "pol" -> "波兰语"
-        "turkish", "tr", "tur" -> "土耳其语"
-        "ukrainian", "uk", "ukr" -> "乌克兰语"
-        "vietnamese", "vi", "vie" -> "越南语"
-        "thai", "th", "tha" -> "泰语"
-        "indonesian", "id", "ind" -> "印度尼西亚语"
-        else -> null
-    }
-    if (mapped != null) return mapped
-    // 两三字母代码交给 Locale 显示名兜底（如 sv → 瑞典语）。
-    if (key.length in 2..3 && key.all { it.isLetter() }) {
-        val display = Locale.forLanguageTag(key).getDisplayLanguage(Locale.CHINESE)
-        if (display.isNotBlank() && !display.equals(key, ignoreCase = true)) return display
-    }
-    return raw.trim()
-}
 
 /**
  * 相似书籍：有封面数据时横向书籍列表（点书进其详情，标题行
