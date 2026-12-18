@@ -4,6 +4,7 @@ import android.app.Activity
 import android.net.Uri
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
@@ -876,9 +877,8 @@ private fun NavGraphBuilder.page(
                 )
             },
             label = "pageExitProgress",
-        ) { state -> if (state.id == entry.id) 0f else 1f }
-        val isExiting = transition.currentState.id == entry.id &&
-            transition.targetState.id != entry.id
+        ) { state -> if (state == EnterExitState.PostExit) 1f else 0f }
+        val isExiting = transition.targetState == EnterExitState.PostExit
         Box(
             modifier = Modifier
                 .fillMaxSize()
