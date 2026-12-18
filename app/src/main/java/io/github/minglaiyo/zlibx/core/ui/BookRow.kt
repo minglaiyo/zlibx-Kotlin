@@ -28,8 +28,7 @@ import io.github.minglaiyo.zlibx.core.designsystem.pressHighlight
  * 普通卡片 18dp 圆角、卡片内边距 16dp、固定封面比例（60×88dp）、
  * 标题最多两行，作者与元信息作为辅助信息。使用 Material 自带点击反馈。
  *
- * 共享元素：签名没有 book id，[sharedKey] 可由调用方显式传
- * `cover-<bookId>`；不传时走点击回填自动采用（见 SharedCover.kt）。
+ * 点击时记录封面 URL，供详情页提前取色（见 SharedCover.kt）。
  * 按压反馈：AGSL 高光 + pressScale 叠加（pressHighlight 内含），
  * shader 不可用时自动退化为纯 pressScale。
  */
@@ -43,10 +42,8 @@ fun BookListRow(
     onClick: (() -> Unit)?,
     trailing: @Composable (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    sharedKey: String? = null,
 ) {
     val clickState = LocalSharedCoverClickState.current
-    val adoptedKey = rememberAdoptedCoverKey(coverUrl, clickable = onClick != null)
     val interactionSource = remember { MutableInteractionSource() }
     val wrappedOnClick = onClick?.let { original ->
         {
@@ -87,7 +84,6 @@ fun BookListRow(
                 contentDescription = null,
                 widthDp = 200,
                 modifier = Modifier.size(width = AppSizes.CoverWidth, height = AppSizes.CoverHeight),
-                sharedKey = sharedKey ?: adoptedKey,
             )
             Column(
                 Modifier.weight(1f),
@@ -127,7 +123,7 @@ fun BookListRow(
  * 图书网格卡（文档 §4.3 BookCoverCard）：
  * 统一封面比例、10dp 圆角、书名最多两行、年份/语言等辅助信息一行。
  * 不套外层卡片与额外动画状态，保证滚动性能与卡片高度一致。
- * 共享元素 key 规则同 [BookListRow]；网格卡不接按压高光
+ * 点击记录封面 URL 同 [BookListRow]；网格卡不接按压高光
  * （无卡片底，高光矩形会盖住书名区）。
  */
 @Composable
@@ -138,10 +134,8 @@ fun BookGridCard(
     extension: String?,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    sharedKey: String? = null,
 ) {
     val clickState = LocalSharedCoverClickState.current
-    val adoptedKey = rememberAdoptedCoverKey(coverUrl, clickable = onClick != null)
     val wrappedOnClick = onClick?.let { original ->
         {
             clickState?.clickedCoverUrl = coverUrl
@@ -162,7 +156,6 @@ fun BookGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.68f),
-            sharedKey = sharedKey ?: adoptedKey,
         )
         Text(
             text = title,

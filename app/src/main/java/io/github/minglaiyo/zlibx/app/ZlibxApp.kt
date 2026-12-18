@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
-
 package io.github.minglaiyo.zlibx.app
 
 import android.app.Activity
@@ -8,7 +6,6 @@ import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -83,12 +80,8 @@ import androidx.navigation.navArgument
 import androidx.window.layout.WindowMetricsCalculator
 import io.github.minglaiyo.zlibx.core.designsystem.AppSizes
 import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
-import io.github.minglaiyo.zlibx.core.ui.LocalAnimatedContentScope
 import io.github.minglaiyo.zlibx.core.ui.LocalSharedCoverClickState
-import io.github.minglaiyo.zlibx.core.ui.LocalSharedKeyRegistry
-import io.github.minglaiyo.zlibx.core.ui.LocalSharedTransitionScope
 import io.github.minglaiyo.zlibx.core.ui.SharedCoverClickState
-import io.github.minglaiyo.zlibx.core.ui.SharedKeyRegistry
 import io.github.minglaiyo.zlibx.core.errorreport.ErrorReporter
 import io.github.minglaiyo.zlibx.feature.author.AuthorScreen
 import io.github.minglaiyo.zlibx.feature.author.ui.AuthorViewModel
@@ -157,8 +150,8 @@ fun ZlibxApp() {
     val showNavigation = currentDestination?.hierarchy?.any { it.route in topLevelRoutes } == true
 
     val openDetail: (String, String, String?) -> Unit = { id, hash, title ->
-        // 封面共享元素点击回填：被点行已记录 coverUrl，此处补目标 id，
-        // 该行随即采用 cover-<id> key 与详情 Hero 配对（见 SharedCover）。
+        // 被点行已记录 coverUrl，此处补目标 id，供详情页校验后
+        // 提前取色（见 SharedCover）。
         sharedCoverClickState.pendingBookId = id
         val base = "$DETAIL_ROUTE/$id/${Uri.encode(hash)}"
         val route = if (title.isNullOrBlank()) {
@@ -236,24 +229,15 @@ fun ZlibxApp() {
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.TopCenter,
                             ) {
-                                // 共享元素层包住 NavHost（顺序不可反：目的地 content
-                                // 必须在 SharedTransitionLayout 内才能配对 bounds）；
-                                // receiver 经 CompositionLocal 下发给封面组件。
-                                SharedTransitionLayout {
-                                    CompositionLocalProvider(
-                                        LocalSharedTransitionScope provides this,
-                                    ) {
-                                        AppNavHost(
-                                            navController = navController,
-                                            modifier = Modifier
-                                                .widthIn(max = AppSizes.ContentMaxWidth)
-                                                .padding(innerPadding),
-                                            openDetail = openDetail,
-                                            openBooklist = openBooklist,
-                                            openBooklistCard = openBooklistCard,
-                                        )
-                                    }
-                                }
+                                AppNavHost(
+                                    navController = navController,
+                                    modifier = Modifier
+                                        .widthIn(max = AppSizes.ContentMaxWidth)
+                                        .padding(innerPadding),
+                                    openDetail = openDetail,
+                                    openBooklist = openBooklist,
+                                    openBooklistCard = openBooklistCard,
+                                )
                             }
                         }
 
@@ -560,7 +544,7 @@ private fun AppNavHost(
     ) {
         // 首页（发现 / 推荐页）：搜索胶囊 + HOT/NEW 快捷入口 + 随机
         // 推荐流，布局逻辑对齐 Flutter 原版 HomeTab。
-        sharedPage(
+        page(
             route = TopLevelDestination.SEARCH.route,
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
@@ -572,7 +556,7 @@ private fun AppNavHost(
             )
         }
         // 搜索页（发现页搜索胶囊点按进入的二级页）。
-        sharedPage(SEARCH_PAGE_ROUTE) {
+        page(SEARCH_PAGE_ROUTE) {
             SearchScreen(
                 onBack = { navController.popBackStack() },
                 onOpenCategories = { navController.navigate(CATEGORIES_DIRECTORY_ROUTE) },
@@ -584,7 +568,7 @@ private fun AppNavHost(
             )
         }
         // 带初始查询词的搜索（详情页作者/出版社/分类点击）。
-        sharedPage(
+        page(
             route = "$SEARCH_QUERY_ROUTE/{${SearchViewModel.ARG_INITIAL_QUERY}}",
             arguments = listOf(
                 navArgument(SearchViewModel.ARG_INITIAL_QUERY) { type = NavType.StringType },
@@ -601,7 +585,7 @@ private fun AppNavHost(
             )
         }
         // 分类目录（站点 /categories 树形浏览）。
-        sharedPage(CATEGORIES_DIRECTORY_ROUTE) {
+        page(CATEGORIES_DIRECTORY_ROUTE) {
             CategoriesDirectoryScreen(
                 onBack = { navController.popBackStack() },
                 onOpenCategory = { categoryId, name ->
@@ -610,7 +594,7 @@ private fun AppNavHost(
             )
         }
         // 分类浏览页：一个分类下的书（HTML 分页路由）。
-        sharedPage(
+        page(
             route = "$CATEGORY_BOOKS_ROUTE/{${CategoryBooks_ARG_ID}}/{${CategoryBooks_ARG_NAME}}",
             arguments = listOf(
                 navArgument(CategoryBooks_ARG_ID) { type = NavType.StringType },
@@ -623,7 +607,7 @@ private fun AppNavHost(
             )
         }
         // 信息流页：热门 / 最新上架 / 随机推送（type 是路由参数）。
-        sharedPage(
+        page(
             route = "$FEED_ROUTE/{${FeedViewModel.ARG_TYPE}}",
             arguments = listOf(
                 navArgument(FeedViewModel_ARG_TYPE) { type = NavType.StringType },
@@ -634,13 +618,13 @@ private fun AppNavHost(
                 onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
             )
         }
-        sharedPage(
+        page(
             route = TopLevelDestination.LIBRARY.route,
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
         ) { LibraryScreen(onOpenSearch = { navController.navigate(SEARCH_PAGE_ROUTE) }) }
         // 账号页（原「收藏」tab）：资料卡 + 我的图书馆/书单/历史/下载入口。
-        sharedPage(
+        page(
             route = TopLevelDestination.ACCOUNT.route,
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
@@ -654,20 +638,20 @@ private fun AppNavHost(
             )
         }
         // 我的图书馆（收藏书架）：账号页进入的二级页。
-        sharedPage(FAVORITE_BOOKS_ROUTE) {
+        page(FAVORITE_BOOKS_ROUTE) {
             FavoritesScreen(
                 onBack = { navController.popBackStack() },
                 onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
             )
         }
         // 我的书单（我的 / 收藏 / 发现 三个分区）
-        sharedPage(MY_BOOKLISTS_ROUTE) {
+        page(MY_BOOKLISTS_ROUTE) {
             MyBooklistsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenBooklist = openBooklistCard,
             )
         }
-        sharedPage(
+        page(
             route = TopLevelDestination.SETTINGS.route,
             enterTransition = { AppTransitions.topLevelEnter() },
             exitTransition = { AppTransitions.topLevelExit() },
@@ -677,13 +661,13 @@ private fun AppNavHost(
                 onOpenErrorReports = { navController.navigate(ERROR_REPORTS_ROUTE) },
             )
         }
-        sharedPage(DIAGNOSTICS_ROUTE) {
+        page(DIAGNOSTICS_ROUTE) {
             DiagnosticsScreen(onBack = { navController.popBackStack() })
         }
-        sharedPage(ERROR_REPORTS_ROUTE) {
+        page(ERROR_REPORTS_ROUTE) {
             ErrorReportsScreen(onBack = { navController.popBackStack() })
         }
-        sharedPage(HISTORY_ROUTE) {
+        page(HISTORY_ROUTE) {
             ViewHistoryScreen(
                 onBack = { navController.popBackStack() },
                 onBookClick = { bookId, hash -> openDetail(bookId, hash, null) },
@@ -691,14 +675,14 @@ private fun AppNavHost(
         }
         // 下载记录（云端下载历史）：账号页入口，逐次下载日志。
         // 本地下载任务仍在「书架」tab（LibraryScreen），入口不丢。
-        sharedPage(DOWNLOAD_HISTORY_ROUTE) {
+        page(DOWNLOAD_HISTORY_ROUTE) {
             DownloadHistoryScreen(
                 onBack = { navController.popBackStack() },
                 onBookClick = { bookId, hash, title -> openDetail(bookId, hash, title) },
             )
         }
         // 我的评论（账号页入口）：当前用户发过的书评，可删除。
-        sharedPage(MY_COMMENTS_ROUTE) {
+        page(MY_COMMENTS_ROUTE) {
             MyCommentsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenBookComments = { bookId, title ->
@@ -707,7 +691,7 @@ private fun AppNavHost(
             )
         }
         // 用户资料页（评论头像点进来）：ta 的书单 + ta 的评论。
-        sharedPage(
+        page(
             route = "$USER_PROFILE_ROUTE/{${UserProfile_ARG_USER_ID}}/{${UserProfile_ARG_USER_HASH}}/{${UserProfile_ARG_USER_NAME}}/{${UserProfile_ARG_USER_AVATAR}}",
             arguments = listOf(
                 navArgument(UserProfile_ARG_USER_ID) { type = NavType.StringType },
@@ -728,7 +712,7 @@ private fun AppNavHost(
                 },
             )
         }
-        sharedPage(
+        page(
             route = "$SIMILAR_ROUTE/{${SimilarViewModel.ARG_ID}}/{${SimilarViewModel.ARG_HASH}}/{${SimilarViewModel.ARG_TITLE}}",
             arguments = listOf(
                 navArgument(SimilarViewModel.ARG_ID) { type = NavType.StringType },
@@ -742,7 +726,7 @@ private fun AppNavHost(
             )
         }
         // 评论页
-        sharedPage(
+        page(
             route = "$COMMENTS_ROUTE/{${CommentsViewModel.ARG_ID}}/{${CommentsViewModel.ARG_TITLE}}",
             arguments = listOf(
                 navArgument(CommentsViewModel.ARG_ID) { type = NavType.StringType },
@@ -759,7 +743,7 @@ private fun AppNavHost(
             )
         }
         // 作者聚合页
-        sharedPage(
+        page(
             route = "$AUTHOR_ROUTE/{${AuthorViewModel.ARG_AUTHOR}}",
             arguments = listOf(
                 navArgument(AuthorViewModel.ARG_AUTHOR) { type = NavType.StringType },
@@ -774,7 +758,7 @@ private fun AppNavHost(
             )
         }
         // 在线阅读器
-        sharedPage(
+        page(
             route = "$READER_ROUTE/{${io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_URL}}/{${io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_TITLE}}",
             arguments = listOf(
                 navArgument(io.github.minglaiyo.zlibx.feature.reader.ui.ReaderViewModel.ARG_URL) { type = NavType.StringType },
@@ -784,7 +768,7 @@ private fun AppNavHost(
             ReaderScreen(onBack = { navController.popBackStack() })
         }
         // 关联书单落地页（解析书页 HTML 的 .related-booklists-block）
-        sharedPage(
+        page(
             route = "$RELATED_BOOKLISTS_ROUTE/{${RelatedBooklistsViewModel.ARG_HREF}}",
             arguments = listOf(
                 navArgument(RelatedBooklistsViewModel.ARG_HREF) { type = NavType.StringType },
@@ -796,7 +780,7 @@ private fun AppNavHost(
             )
         }
         // 书单详情（第 1 页 HTML + 后续页 papi；mine=true 时可移除书）
-        sharedPage(
+        page(
             route = "$BOOKLIST_DETAIL_ROUTE/{${BooklistDetailViewModel.ARG_ID}}/{${BooklistDetailViewModel.ARG_URL}}/{${BooklistDetailViewModel.ARG_TITLE}}?${BooklistDetailViewModel.ARG_MINE}={${BooklistDetailViewModel.ARG_MINE}}",
             arguments = listOf(
                 navArgument(BooklistDetailViewModel.ARG_ID) { type = NavType.StringType },
@@ -814,7 +798,7 @@ private fun AppNavHost(
                 onBookClick = { id, hash, title -> openDetail(id, hash, title) },
             )
         }
-        sharedPage(
+        page(
             route = "$DETAIL_ROUTE/{${DetailViewModel.ARG_ID}}/{${DetailViewModel.ARG_HASH}}?${DetailViewModel.ARG_TITLE}={${DetailViewModel.ARG_TITLE}}",
             arguments = listOf(
                 navArgument(DetailViewModel.ARG_ID) { type = NavType.StringType },
@@ -856,11 +840,10 @@ private fun AppNavHost(
 }
 
 /**
- * NavHost 目的地包装：把 content receiver（AnimatedContentScope）与
- * 每页一个的 SharedKeyRegistry 经 CompositionLocal 下发，供封面
- * 共享元素配对/去重。其余参数透传，路由、参数与转场不变。
+ * NavHost 目的地包装：页面容器统一铺背景色（转场淡入淡出时
+ * 不露窗口底色）。其余参数透传，路由、参数与转场不变。
  */
-private fun NavGraphBuilder.sharedPage(
+private fun NavGraphBuilder.page(
     route: String,
     arguments: List<NamedNavArgument> = emptyList(),
     enterTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition?)? = null,
@@ -873,23 +856,17 @@ private fun NavGraphBuilder.sharedPage(
         enterTransition = enterTransition,
         exitTransition = exitTransition,
     ) { entry ->
-        val registry = remember { SharedKeyRegistry() }
-        CompositionLocalProvider(
-            LocalAnimatedContentScope provides this,
-            LocalSharedKeyRegistry provides registry,
+        // 页面容器不做常驻圆角裁剪：固定 28dp 与真机屏幕圆角
+        // 不适配，静止时四角露出窗口底色成白边（真机 2026-12-18）。
+        // 转场为 150ms 纯淡入淡出（AppTransitions），预测性返回
+        // 已在 Manifest 关闭；窗口底色在 MainActivity 同步为页面
+        // 背景，转场露出时也不发白。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
         ) {
-            // 页面容器不做常驻圆角裁剪：固定 28dp 与真机屏幕圆角
-            // 不适配，静止时四角露出窗口底色成白边（真机 2026-12-18）。
-            // 转场为 shared axis 小位移 + 淡入淡出（AppTransitions），
-            // 不绑定预测性返回手势进度，系统手势本身保留；窗口底色在
-            // MainActivity 同步为页面背景，转场露出时也不发白。
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                content(entry)
-            }
+            content(entry)
         }
     }
 }

@@ -17,7 +17,9 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:enableOnBackInvokedCallback="true"
+        <!-- 关预测性返回：整页缩放预览真机卡顿花哨（2026-12-18），
+             返回走传统回调即刻触发 150ms 纯淡出。 -->
+        android:enableOnBackInvokedCallback="false"
         android:theme="@style/Theme.Zlibx">
 
         <activity

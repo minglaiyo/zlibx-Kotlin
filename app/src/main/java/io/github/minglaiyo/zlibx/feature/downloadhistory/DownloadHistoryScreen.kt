@@ -50,7 +50,6 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.EmptyState
 import io.github.minglaiyo.zlibx.core.designsystem.components.ErrorState
 import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
-import io.github.minglaiyo.zlibx.core.ui.coverSharedKey
 import io.github.minglaiyo.zlibx.feature.downloadhistory.data.DownloadRecord
 import io.github.minglaiyo.zlibx.feature.downloadhistory.ui.DownloadHistoryStatus
 import io.github.minglaiyo.zlibx.feature.downloadhistory.ui.DownloadHistoryViewModel
@@ -241,7 +240,6 @@ private fun RecordRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        sharedKey = coverSharedKey(record.id),
     )
 }
 

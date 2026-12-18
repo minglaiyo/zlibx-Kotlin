@@ -1,8 +1,6 @@
 package io.github.minglaiyo.zlibx.core.designsystem
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
@@ -47,17 +45,4 @@ fun Modifier.pressScale(
         scaleX = scale
         scaleY = scale
     }
-}
-
-/**
- * Expressive 量级的 spring 规格常量。Material 3 MotionScheme 的 spatial
- * token 需 @Composable 上下文读取（MaterialTheme.motionScheme），而
- * BoundsTransform 不是 composable，故在此固化等量级常量。
- * 页面转场已改 M3 shared axis / fade through 的 tween 方案
- * （见 AppTransitions），spring 只剩封面共享元素在用。
- */
-object ExpressiveSpring {
-    /** 封面共享元素 bounds：轻微欠阻尼，落位有一点弹性。 */
-    fun <T> sharedCover(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.85f, stiffness = 380f)
 }

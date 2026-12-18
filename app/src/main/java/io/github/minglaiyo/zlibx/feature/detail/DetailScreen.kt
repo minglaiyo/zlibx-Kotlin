@@ -117,8 +117,6 @@ import io.github.minglaiyo.zlibx.core.designsystem.rememberCoverSeedColor
 import io.github.minglaiyo.zlibx.core.ui.BookCover
 import io.github.minglaiyo.zlibx.core.ui.CoverUrl
 import io.github.minglaiyo.zlibx.core.ui.LocalSharedCoverClickState
-import io.github.minglaiyo.zlibx.core.ui.coverSharedKey
-import io.github.minglaiyo.zlibx.core.ui.sharedCover
 import io.github.minglaiyo.zlibx.feature.booklist.AddToBooklistDialog
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
 import io.github.minglaiyo.zlibx.feature.detail.ui.DetailStatus
@@ -678,7 +676,6 @@ private fun HeroCover(book: BookDetail, onCoverClick: (String) -> Unit) {
             .aspectRatio(aspectRatio)
             .shadow(elevation = 6.dp, shape = shape)
             .clip(shape)
-            .sharedCover(coverSharedKey(book.id))
             .clickable(enabled = !book.cover.isNullOrBlank()) {
                 book.cover?.let(onCoverClick)
             },
@@ -704,9 +701,8 @@ private fun HeroCover(book: BookDetail, onCoverClick: (String) -> Unit) {
         if (model == null) {
             placeholder()
         } else {
-            // 请求只建一次（重组不重启加载）；不叠 crossfade——Hero
-            // 恒带共享元素 key，morph + 页面淡入淡出已在动，再叠图片
-            // 淡入是双倍绘制（与 BookCover 共享时关 crossfade 同理）。
+            // 请求只建一次（重组不重启加载）；不叠 crossfade，
+            // 页面淡入淡出已在动，再叠图片淡入是双倍绘制。
             val request = remember(model) {
                 ImageRequest.Builder(context)
                     .data(model)
