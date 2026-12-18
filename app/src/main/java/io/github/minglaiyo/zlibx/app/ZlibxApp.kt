@@ -7,8 +7,10 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -78,6 +81,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.window.layout.WindowMetricsCalculator
+import io.github.minglaiyo.zlibx.core.designsystem.AppMotion
 import io.github.minglaiyo.zlibx.core.designsystem.AppSizes
 import io.github.minglaiyo.zlibx.core.designsystem.LocalFloatingNavBottomPadding
 import io.github.minglaiyo.zlibx.core.ui.LocalSharedCoverClickState
@@ -856,14 +860,41 @@ private fun NavGraphBuilder.page(
         enterTransition = enterTransition,
         exitTransition = exitTransition,
     ) { entry ->
-        // 页面容器不做常驻圆角裁剪：固定 28dp 与真机屏幕圆角
-        // 不适配，静止时四角露出窗口底色成白边（真机 2026-12-18）。
-        // 转场为 150ms 纯淡入淡出（AppTransitions），预测性返回
-        // 已在 Manifest 关闭；窗口底色在 MainActivity 同步为页面
-        // 背景，转场露出时也不发白。
+        // 预测性返回圆角：仅当本页正在退出时，按 AnimatedContent
+        // transition 的进度（手势 seek 驱动，与 popExit 缩放同
+        // spec）给容器加 0→28dp 圆角裁剪，圆角外露出下层上一页。
+        // 静止/进入时不挂 graphicsLayer，绝不常驻裁剪——固定
+        // 28dp 与真机屏幕圆角不适配，静止四角露白边（真机
+        // 2026-12-18）。进度只在 graphicsLayer 绘制阶段读取，
+        // 手势中不触发整页重组；不另设 PredictiveBackHandler，
+        // 避免与 NavHost 内部 seekable 转场双重驱动。
+        val exitProgress = transition.animateFloat(
+            transitionSpec = {
+                tween(
+                    durationMillis = AppMotion.Navigation.Pop,
+                    easing = AppMotion.StandardEasing,
+                )
+            },
+            label = "pageExitProgress",
+        ) { state -> if (state.id == entry.id) 0f else 1f }
+        val isExiting = transition.currentState.id == entry.id &&
+            transition.targetState.id != entry.id
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (isExiting) {
+                        Modifier.graphicsLayer {
+                            val progress = exitProgress.value
+                            if (progress > 0f) {
+                                shape = RoundedCornerShape((28f * progress).dp)
+                                clip = true
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .background(MaterialTheme.colorScheme.background),
         ) {
             content(entry)

@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- 预测性返回开启（2026-12-18 用户要求加回缩放预览）；
-         页面转场本身保持 150ms 纯淡出、无 morph。 -->
+         pop 转场为纯缩放 + 手势进度圆角裁剪，无 alpha、无 morph。 -->
     <application
         android:name=".ZlibxApplication"
         android:allowBackup="false"
