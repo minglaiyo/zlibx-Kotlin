@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.minglaiyo.zlibx.core.auth.SessionManager
+import io.github.minglaiyo.zlibx.core.cache.ContentCache
+import io.github.minglaiyo.zlibx.core.cache.JsonDiskCache
 import io.github.minglaiyo.zlibx.core.auth.SessionSnapshot
 import io.github.minglaiyo.zlibx.core.auth.SessionStore
 import io.github.minglaiyo.zlibx.core.network.BaseUrlRepository
@@ -216,6 +218,10 @@ class FeedViewModelTest {
             shownHistory = FeedShownHistory(),
             favoritesLocalStore = FavoritesLocalStore(createDataStore()),
             sessionManager = SessionManager(FakeSessionStore(), baseUrlRepository),
+            // 每例独立缓存目录：第一页缓存不能跨用例串话（会少打请求）。
+            contentCache = ContentCache(
+                JsonDiskCache(File(temporaryFolder.root, "cache-${System.nanoTime()}")),
+            ),
         )
         created += viewModel
         return viewModel

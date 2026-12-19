@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.minglaiyo.zlibx.core.auth.SessionManager
+import io.github.minglaiyo.zlibx.core.cache.ContentCache
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.common.userFacingText
 import io.github.minglaiyo.zlibx.feature.favorites.data.FavoritesLocalStore
@@ -67,6 +68,7 @@ class FeedViewModel @Inject constructor(
     private val shownHistory: FeedShownHistory,
     private val favoritesLocalStore: FavoritesLocalStore,
     private val sessionManager: SessionManager,
+    private val contentCache: ContentCache,
 ) : ViewModel() {
 
     val type: FeedType = FeedType.fromRouteKey(
@@ -86,8 +88,28 @@ class FeedViewModel @Inject constructor(
     fun load() {
         _uiState.value = _uiState.value.copy(loading = true, error = null)
         viewModelScope.launch {
-            applyFirstPage(fetchFirstPage())
+            // 热门/最新第一页缓存先显（1 小时 TTL，过期也先显），后台刷新覆盖；
+            // 刷新失败且已显缓存就不报错。随机流不缓存，每次现抽。
+            val feedKey = cacheKey()
+            val cached = feedKey?.let { contentCache.feedFirstPage(it) }
+            if (cached != null) {
+                applyFirstPage(AppResult.Success(cached.value))
+            }
+            val result = fetchFirstPage()
+            if (result is AppResult.Success) {
+                feedKey?.let { contentCache.putFeedFirstPage(it, result.value) }
+                applyFirstPage(result)
+            } else if (cached == null) {
+                applyFirstPage(result)
+            }
         }
+    }
+
+    /** 第一页缓存 key：只有热门/最新进缓存，随机流返回 null。 */
+    private fun cacheKey(): String? = when (type) {
+        FeedType.POPULAR -> FeedType.POPULAR.routeKey
+        FeedType.RECENT -> FeedType.RECENT.routeKey
+        FeedType.RANDOM -> null
     }
 
     /** 首页数据：热门/最新是 SearchPage，随机是书列表——统一成书列表。 */
@@ -110,6 +132,7 @@ class FeedViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = fetchFirstPage()) {
                 is AppResult.Success -> {
+                    cacheKey()?.let { contentCache.putFeedFirstPage(it, result.value) }
                     val books = FeedDedupRules.dedupe(result.value)
                     if (books.isNotEmpty()) {
                         seed(books)
