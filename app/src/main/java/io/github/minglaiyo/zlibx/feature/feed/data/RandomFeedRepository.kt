@@ -6,8 +6,10 @@ import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.feed.domain.FeedDedupRules
+import io.github.minglaiyo.zlibx.feature.search.data.EapiSearchSource
 import io.github.minglaiyo.zlibx.feature.search.data.MirrorProvider
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -32,12 +34,16 @@ import kotlin.random.Random
  * - 分类页是 HTML（`/category/{id}?page=N`），走 getHtml（浏览器验证
  *   墙自动求解），解析 `#searchResultBox` 的 `z-bookcard`——与作者页/
  *   书单页同构。
+ * - 搜索兜底：分类页整批抽不出书（或首个分类请求就失败）时，改用
+ *   一个随机主题词随机翻一页 eAPI 搜索（一页 20 本，实测约 2 秒）当
+ *   一批随机书——分类页空白/被墙时首页不再是空流或错误页。
  */
 @Singleton
 class RandomFeedRepository @Inject constructor(
     private val networkClient: NetworkClient,
     private val domainFailover: DomainFailover,
     private val shownHistory: FeedShownHistory,
+    private val topicSearchSource: EapiSearchSource,
 ) {
 
     /** 单测用：不启用域名故障转移（与 EapiSearchSource 的次构造同理）。 */
@@ -54,6 +60,7 @@ class RandomFeedRepository @Inject constructor(
             },
         ).also { it.enabled = false },
         shownHistory = shownHistory,
+        topicSearchSource = EapiSearchSource(networkClient),
     )
 
     /** 随机源可注入（单测复现抽样序列）。 */
@@ -68,19 +75,33 @@ class RandomFeedRepository @Inject constructor(
     /**
      * 取一批随机书。[excludeIds] 是要跳过的书 id（疲劳名单 + 收藏）；
      * 凑不满时用排除名单里的补齐（原版 pickUnseen：去重永不抽空）。
-     * 全部分类都空 → Success(emptyList())（合法空态，不报错）；首个
-     * 请求失败 → 原样透传 Failure。
+     *
+     * 分类页整批抽不出书（或首个分类请求就失败）时改走搜索兜底：
+     * - 兜底抽到书 → 返回它（原分类失败不再上报，书已到手）；
+     * - 兜底也没书/失败 → 有分类失败就透传它，否则 Success(emptyList())
+     *   （全部分类与兜底都空是合法空态，不报错）。
      */
     suspend fun fetchBatch(excludeIds: Set<String>): AppResult<List<SearchBook>> {
+        var categoryFailure: AppError? = null
         for (attempt in 0 until RANDOM_FEED_MAX_CATEGORY_ATTEMPTS) {
             val categoryId = pickRandomCategoryId(random)
             when (val result = fetchCategoryBooks(categoryId, excludeIds)) {
                 is AppResult.Success ->
                     if (result.value.isNotEmpty()) return result
-                is AppResult.Failure -> return result
+                is AppResult.Failure -> {
+                    // 首个分类请求失败（网络/验证墙）不立刻报错，先试搜索兜底。
+                    categoryFailure = result.error
+                    break
+                }
             }
         }
-        return AppResult.Success(emptyList())
+        return when (val fallback = fetchTopicBatch(excludeIds)) {
+            is AppResult.Success ->
+                if (fallback.value.isNotEmpty()) fallback
+                else categoryFailure?.let { AppResult.Failure(it) } ?: fallback
+            is AppResult.Failure ->
+                categoryFailure?.let { AppResult.Failure(it) } ?: fallback
+        }
     }
 
     /** 从一个分类取书：探页 → 随机页 → 顺页补满。 */
@@ -117,12 +138,46 @@ class RandomFeedRepository @Inject constructor(
             lastPage = page
             fetches++
         }
-        // 去重（页间可能重叠；同一本书的多个格式是不同 id 的条目），
-        // 再跳过排除名单，不足用看过的补。
-        val deduped = FeedDedupRules.dedupe(fetched)
+        return AppResult.Success(orderBatch(fetched, excludeIds))
+    }
+
+    /**
+     * 搜索兜底：用一个随机主题词随机翻一页 eAPI 搜索（[EapiSearchSource.PAGE_SIZE]
+     * 本）。首个非空结果就返回；空页/失败换下一个主题词，最多
+     * [RANDOM_FEED_TOPIC_ATTEMPTS] 次。
+     *
+     * 主题词池是宽泛的中文题材词，命中面大、每页都可当随机书流；页码
+     * 只在前 [RANDOM_TOPIC_PAGE_WINDOW] 页里抽（深页结果发散、未必有书）。
+     */
+    private suspend fun fetchTopicBatch(excludeIds: Set<String>): AppResult<List<SearchBook>> {
+        var lastFailure: AppError? = null
+        for (attempt in 0 until RANDOM_FEED_TOPIC_ATTEMPTS) {
+            val topic = pickRandomTopic(random)
+            val page = pickRandomTopicPage(random)
+            when (val result = topicSearchSource.search(topic, page, SearchFilters())) {
+                is AppResult.Success -> {
+                    val books = orderBatch(result.value.books, excludeIds)
+                    if (books.isNotEmpty()) return AppResult.Success(books)
+                }
+                is AppResult.Failure -> lastFailure = result.error
+            }
+        }
+        return lastFailure?.let { AppResult.Failure(it) } ?: AppResult.Success(emptyList())
+    }
+
+    /**
+     * 一批的排序规则：批内去重（页间/书卡间可能重叠；同一本书的多个
+     * 格式是不同 id 的条目），再跳过排除名单，不足用看过的补，截到
+     * [RANDOM_FEED_TARGET]。
+     */
+    private fun orderBatch(
+        books: List<SearchBook>,
+        excludeIds: Set<String>,
+    ): List<SearchBook> {
+        val deduped = FeedDedupRules.dedupe(books)
         val unseen = deduped.filter { it.id !in excludeIds }
         val recycled = deduped.filter { it.id in excludeIds }
-        return AppResult.Success((unseen + recycled).take(RANDOM_FEED_TARGET))
+        return (unseen + recycled).take(RANDOM_FEED_TARGET)
     }
 
     private suspend fun fetchCategoryPage(
@@ -162,6 +217,22 @@ internal const val RANDOM_FEED_MAX_FETCHES: Int = 3
 /** 分类空时最多换几个分类。 */
 internal const val RANDOM_FEED_MAX_CATEGORY_ATTEMPTS: Int = 3
 
+/**
+ * 搜索兜底的主题词池：宽泛中文题材词，单个词就能搜出很多页；每次
+ * 随机取一个当 message 搜。
+ */
+internal val RANDOM_TOPIC_WORDS: List<String> = listOf(
+    "历史", "小说", "心理学", "哲学", "文学", "经济学", "传记", "科普",
+    "艺术", "数学", "物理学", "医学", "法律", "军事", "教育", "社会学",
+    "宗教", "诗歌", "科幻", "摄影",
+)
+
+/** 兜底页码窗口：只在搜索前几页里抽（深页结果发散、未必有书）。 */
+internal const val RANDOM_TOPIC_PAGE_WINDOW: Int = 5
+
+/** 兜底最多试几个主题词（首个非空就返回）。 */
+internal const val RANDOM_FEED_TOPIC_ATTEMPTS: Int = 2
+
 /** 一页分类书 + 解析到的总页数（页面没内联 pagerOptions 时为 null）。 */
 data class CategoryPageBooks(
     val books: List<SearchBook>,
@@ -182,6 +253,16 @@ internal fun pickRandomCategoryId(random: Random): Int {
         .sorted()
     return candidates[random.nextInt(candidates.size)]
 }
+
+/** 兜底主题词：在 [RANDOM_TOPIC_WORDS] 里均匀抽一个（原版同款随机）。 */
+internal fun pickRandomTopic(random: Random): String =
+    RANDOM_TOPIC_WORDS[random.nextInt(RANDOM_TOPIC_WORDS.size)]
+
+/** 兜底页码：1..[window]，与分类页的 [pickRandomPage] 各用各的窗口。 */
+internal fun pickRandomTopicPage(
+    random: Random,
+    window: Int = RANDOM_TOPIC_PAGE_WINDOW,
+): Int = 1 + random.nextInt(window.coerceAtLeast(1))
 
 /** 页码：在 1..min(totalPages, PAGE_WINDOW) 里均匀抽一个（原版同款）。 */
 internal fun pickRandomPage(random: Random, totalPages: Int): Int {
