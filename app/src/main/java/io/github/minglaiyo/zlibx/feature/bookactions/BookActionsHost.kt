@@ -33,7 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookActionsHost(content: @Composable () -> Unit) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val viewModel: BookActionsViewModel = hiltViewModel()
     val savedIds by viewModel.savedIds.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -82,7 +82,7 @@ fun BookActionsHost(content: @Composable () -> Unit) {
 
     LaunchedEffect(message) {
         val current = message ?: return@LaunchedEffect
-        val text = context.getString(current.res) +
+        val text = resources.getString(current.res) +
             (current.serverMessage?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
         snackbarHostState.showSnackbar(text)
         viewModel.consumeMessage()
