@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.core.network
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.errorreport.ErrorReporter
 import io.github.minglaiyo.zlibx.core.errorreport.ErrorSanitizer
 import kotlinx.coroutines.Dispatchers
@@ -112,7 +113,9 @@ class NetworkClient @Inject constructor(
                 is AppResult.Failure -> return result
                 is AppResult.Success -> {
                     val (code, body) = result.value
-                    if (!ChallengeWall.isChallengeHtml(body)) {
+                    // 挑战页判定（整页扫一遍）与 PoW 求解（最多 200 万次 SHA-1）
+                    // 都是 CPU 工作，放后台线程；实测求解循环本机最坏约 0.6s。
+                    if (!BackgroundParsing.run { ChallengeWall.isChallengeHtml(body) }) {
                         return if (code in 200..299) {
                             AppResult.Success(body)
                         } else {
@@ -120,7 +123,7 @@ class NetworkClient @Inject constructor(
                         }
                     }
                     if (solved) return fail(NetworkErrorMapper.wallError(), request = request)
-                    val cookie = ChallengeWall.solve(body)
+                    val cookie = BackgroundParsing.run { ChallengeWall.solve(body) }
                         ?: return fail(NetworkErrorMapper.wallError(), request = request)
                     okHttpClient.cookieJar.saveFromResponse(
                         url,
@@ -268,7 +271,9 @@ class NetworkClient @Inject constructor(
                     is BodyRead.Failed ->
                         fail(NetworkErrorMapper.fromThrowable(read.error), request = request)
                     is BodyRead.Done -> try {
-                        AppResult.Success(parse(read.body))
+                        // 解析是 CPU 工作：放后台线程，不落在调用方
+                        // （ViewModel 都在 viewModelScope 的主线程上等结果）。
+                        AppResult.Success(BackgroundParsing.run { parse(read.body) })
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.detail.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.common.TransientRetry
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
@@ -56,7 +57,8 @@ class EapiDetailSource @Inject constructor(
             }
         }
         return when (raw) {
-            is AppResult.Success -> EapiBookJson.parseDetailResponse(raw.value)
+            // 解析是 CPU 工作，放后台线程（见 BackgroundParsing）。
+            is AppResult.Success -> BackgroundParsing.run { EapiBookJson.parseDetailResponse(raw.value) }
             is AppResult.Failure -> raw
         }
     }

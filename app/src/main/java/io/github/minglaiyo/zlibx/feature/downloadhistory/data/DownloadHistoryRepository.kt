@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.downloadhistory.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.common.TransientRetry
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
@@ -60,7 +61,8 @@ class DownloadHistoryRepository @Inject constructor(
                 ),
             )
         }
-        return AppResult.Success(parseStatsPage(html))
+        // Jsoup 解析是 CPU 工作，放后台线程。
+        return AppResult.Success(BackgroundParsing.run { parseStatsPage(html) })
     }
 
     /**
@@ -82,7 +84,7 @@ class DownloadHistoryRepository @Inject constructor(
             is AppResult.Success -> raw.value
             is AppResult.Failure -> return raw
         }
-        return parseMetaPage(body)
+        return BackgroundParsing.run { parseMetaPage(body) }
     }
 
     data class MetaPage(

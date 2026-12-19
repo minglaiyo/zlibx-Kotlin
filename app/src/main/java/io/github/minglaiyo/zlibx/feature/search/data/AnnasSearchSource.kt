@@ -3,6 +3,7 @@ package io.github.minglaiyo.zlibx.feature.search.data
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.common.AuthKind
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
@@ -49,8 +50,10 @@ class AnnasSearchSource @Inject constructor(
                         lastError = AppError.Network(NetworkKind.SERVER)
                         continue
                     }
-                    val books = AnnaParsing.parseSearchResults(html, mirror)
-                        .map { AnnaParsing.toSearchBook(it) }
+                    // Jsoup 解析 + 一串正则是 CPU 工作，放后台线程。
+                    val books = BackgroundParsing.run {
+                        AnnaParsing.parseSearchResults(html, mirror).map { AnnaParsing.toSearchBook(it) }
+                    }
                     return AppResult.Success(
                         SearchPage(
                             books = books,

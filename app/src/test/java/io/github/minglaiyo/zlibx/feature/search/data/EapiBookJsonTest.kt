@@ -55,6 +55,16 @@ class EapiBookJsonTest {
         assertNull(book.publisher)
     }
 
+    @Test
+    fun `search rows do not parse the html description`() {
+        // 列表 UI 不读简介，转纯文本却占整页解析开销的大头（见 EapiBookJson.parseBook）。
+        val book = EapiBookJson.parseBook(
+            JSONObject("""{"id":1,"title":"t","description":"内容简介<br><p>第一段</p>"}"""),
+        )
+        assertEquals("t", book.title)
+        assertNull(book.description)
+    }
+
     // ---- 详情响应 ----
 
     @Test

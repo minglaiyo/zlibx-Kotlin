@@ -31,6 +31,7 @@ data class SearchBook(
     val coverUrl: String? = null,
     val hash: String? = null,
     val detailLink: String? = null,
+    /** 搜索行不解析简介（三源都是 null）：简介只走详情页的 `BookDetail.description`。 */
     val description: String? = null,
     val interestScore: Double? = null,
     val source: SearchSource,

@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.categories.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.booklist.data.BooklistDetailRepository
@@ -48,17 +49,21 @@ class CategoriesRepository @Inject constructor(
 ) {
 
     suspend fun fetchDirectory(): AppResult<List<CategoryGroup>> {
-        val html = getHtml(CATEGORIES_PATH) ?: return AppResult.Failure(
-            htmlError ?: AppError.Parse("categories page failed"),
-        )
-        return AppResult.Success(parseDirectory(html))
+        val html = when (val raw = getHtml(CATEGORIES_PATH)) {
+            is AppResult.Success -> raw.value
+            is AppResult.Failure -> return raw
+        }
+        // Jsoup 解析是 CPU 工作，放后台线程。
+        return AppResult.Success(BackgroundParsing.run { parseDirectory(html) })
     }
 
     suspend fun fetchCategoryBooks(categoryId: Int, page: Int): AppResult<CategoryBooksPage> {
-        val html = getHtml("/category/$categoryId?page=$page") ?: return AppResult.Failure(
-            htmlError ?: AppError.Parse("category page failed"),
-        )
-        if (looksLikeChallenge(html)) {
+        val html = when (val raw = getHtml("/category/$categoryId?page=$page")) {
+            is AppResult.Success -> raw.value
+            is AppResult.Failure -> return raw
+        }
+        // 挑战页判定（整页转小写）与 Jsoup 解析都是 CPU 工作，放后台线程。
+        if (BackgroundParsing.run { looksLikeChallenge(html) }) {
             return AppResult.Failure(
                 AppError.Network(
                     kind = io.github.minglaiyo.zlibx.core.common.NetworkKind.CLIENT,
@@ -67,36 +72,28 @@ class CategoriesRepository @Inject constructor(
             )
         }
         val baseUrl = currentBase()
-        val doc = runCatching { Jsoup.parse(html) }.getOrElse {
+        val parsed = BackgroundParsing.runCatching {
+            val doc = Jsoup.parse(html)
+            val books = BooklistDetailRepository.parseDetailBooks(doc, baseUrl)
+            val totalPages = PAGES_TOTAL.find(html)?.groupValues?.get(1)?.toIntOrNull()
+            val hasMore = if (totalPages != null && totalPages > 0) {
+                page < totalPages
+            } else {
+                books.size >= PAGE_SIZE_FALLBACK
+            }
+            CategoryBooksPage(books = books, hasMore = hasMore)
+        }.getOrElse {
             return AppResult.Failure(AppError.Parse(it.message ?: "category parse failed"))
         }
-        val books = BooklistDetailRepository.parseDetailBooks(doc, baseUrl)
-        val totalPages = PAGES_TOTAL.find(html)?.groupValues?.get(1)?.toIntOrNull()
-        val hasMore = if (totalPages != null && totalPages > 0) {
-            page < totalPages
-        } else {
-            books.size >= PAGE_SIZE_FALLBACK
-        }
-        return AppResult.Success(CategoryBooksPage(books = books, hasMore = hasMore))
+        return AppResult.Success(parsed)
     }
 
-    private var htmlError: AppError? = null
-
-    private suspend fun getHtml(path: String): String? {
-        val raw = domainFailover.run { override ->
-            networkClient.getHtml(
-                urlOrPath = path,
-                headers = mapOf("source" to "android", "Accept" to "text/html"),
-                baseUrlOverride = override,
-            )
-        }
-        return when (raw) {
-            is AppResult.Success -> raw.value
-            is AppResult.Failure -> {
-                htmlError = raw.error
-                null
-            }
-        }
+    private suspend fun getHtml(path: String): AppResult<String> = domainFailover.run { override ->
+        networkClient.getHtml(
+            urlOrPath = path,
+            headers = mapOf("source" to "android", "Accept" to "text/html"),
+            baseUrlOverride = override,
+        )
     }
 
     private suspend fun currentBase(): String =

@@ -1,6 +1,7 @@
 package io.github.minglaiyo.zlibx.feature.search.data
 
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
@@ -76,7 +77,8 @@ class EapiSearchSource @Inject constructor(
             )
         }
         return when (raw) {
-            is AppResult.Success -> EapiBookJson.parseSearchResponse(raw.value, page)
+            // 解析是 CPU 工作，放后台线程（见 BackgroundParsing）。
+            is AppResult.Success -> BackgroundParsing.run { EapiBookJson.parseSearchResponse(raw.value, page) }
             is AppResult.Failure -> raw
         }
     }

@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.comments.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
@@ -61,9 +62,12 @@ class CommentsRepository @Inject constructor(
                 ?: return AppResult.Failure(AppError.Parse("comments response had no list"))
             val reactions = parseCommentReactions(json)
             var newCount = 0
-            for (i in 0 until list.length()) {
-                val obj = list.optJSONObject(i) ?: continue
-                var comment = BookComment.fromJson(obj, baseUrl)
+            // 整页评论的解析（含 HTML 转纯文本）是 CPU 工作，放后台线程。
+            val parsedComments = BackgroundParsing.run {
+                List(list.length()) { i -> list.optJSONObject(i)?.let { BookComment.fromJson(it, baseUrl) } }
+            }
+            for (parsed in parsedComments) {
+                var comment = parsed ?: continue
                 val reaction = reactions[comment.id]
                 if (reaction != null) {
                     comment = comment.copy(
@@ -204,21 +208,31 @@ class CommentsRepository @Inject constructor(
         }
         val map = json.optJSONObject("comments")
             ?: return AppResult.Failure(AppError.Parse("user comments response had no map"))
-        val reactions = parseCommentReactions(json)
-        val titles = parseCommentTitles(json)
-        val entries = mutableListOf<UserCommentEntry>()
-        for (key in map.keys()) {
-            val obj = map.optJSONObject(key) ?: continue
-            val bookId = when (val v = obj.opt("object_id")) {
-                is Number -> v.toLong().toString()
-                else -> v?.toString().orEmpty()
+        // 整页评论的解析（含 HTML 转纯文本）是 CPU 工作，放后台线程。
+        val entries = BackgroundParsing.run {
+            val reactions = parseCommentReactions(json)
+            val titles = parseCommentTitles(json)
+            buildList {
+                for (key in map.keys()) {
+                    val obj = map.optJSONObject(key) ?: continue
+                    val bookId = when (val v = obj.opt("object_id")) {
+                        is Number -> v.toLong().toString()
+                        else -> v?.toString().orEmpty()
+                    }
+                    var comment = BookComment.fromJson(obj, baseUrl)
+                    val reaction = reactions[comment.id]
+                    if (reaction != null) {
+                        comment = comment.copy(likeCount = reaction.count, isLiked = reaction.liked)
+                    }
+                    add(
+                        UserCommentEntry(
+                            comment = comment,
+                            bookId = bookId,
+                            bookTitle = titles[bookId].orEmpty(),
+                        ),
+                    )
+                }
             }
-            var comment = BookComment.fromJson(obj, baseUrl)
-            val reaction = reactions[comment.id]
-            if (reaction != null) {
-                comment = comment.copy(likeCount = reaction.count, isLiked = reaction.liked)
-            }
-            entries.add(UserCommentEntry(comment = comment, bookId = bookId, bookTitle = titles[bookId].orEmpty()))
         }
         return AppResult.Success(UserCommentsPage(entries = entries))
     }

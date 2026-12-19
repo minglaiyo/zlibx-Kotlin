@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.booklist.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
@@ -55,24 +56,25 @@ class RelatedBooklistsRepository @Inject constructor(
             is AppResult.Success -> raw.value
             is AppResult.Failure -> return raw
         }
-        if (looksLikeChallenge(html)) {
-            return AppResult.Failure(
-                AppError.Network(NetworkKind.CLIENT, message = "browser check page"),
-            )
-        }
         val baseUrl = runCatching { networkClient.baseUrlRepository.baseUrl.first() }
             .getOrDefault("https://z-library.sk")
-        val doc = runCatching { Jsoup.parse(html) }.getOrElse {
-            return AppResult.Failure(AppError.Parse(it.message))
-        }
-        // 连书页骨架都没有：多半是服务器错误页/软 404，不当作"确实没有关联书单"。
-        if (doc.selectFirst(".related-booklists-block") == null &&
-            doc.selectFirst(".bookDetailsBox") == null &&
-            doc.selectFirst("z-booklist") == null
-        ) {
-            return AppResult.Failure(AppError.Parse("not a book page"))
-        }
-        return AppResult.Success(parseRelatedBooklists(doc, baseUrl))
+        // 挑战页判定（整页转小写）与 Jsoup 解析都是 CPU 工作，放后台线程。
+        return BackgroundParsing.runCatching {
+            if (looksLikeChallenge(html)) {
+                return@runCatching AppResult.Failure(
+                    AppError.Network(NetworkKind.CLIENT, message = "browser check page"),
+                )
+            }
+            val doc = Jsoup.parse(html)
+            // 连书页骨架都没有：多半是服务器错误页/软 404，不当作"确实没有关联书单"。
+            if (doc.selectFirst(".related-booklists-block") == null &&
+                doc.selectFirst(".bookDetailsBox") == null &&
+                doc.selectFirst("z-booklist") == null
+            ) {
+                return@runCatching AppResult.Failure(AppError.Parse("not a book page"))
+            }
+            AppResult.Success(parseRelatedBooklists(doc, baseUrl))
+        }.getOrElse { AppResult.Failure(AppError.Parse(it.message)) }
     }
 
     /** 只取路径（保留 query）：原版只认同域路径，换线后仍走当前主镜像。 */

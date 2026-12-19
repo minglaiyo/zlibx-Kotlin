@@ -1,19 +1,23 @@
 package io.github.minglaiyo.zlibx
 
 import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
 import dagger.hilt.android.HiltAndroidApp
 import io.github.minglaiyo.zlibx.core.errorreport.ErrorCategory
 import io.github.minglaiyo.zlibx.core.errorreport.ErrorReporter
 import io.github.minglaiyo.zlibx.core.errorreport.ErrorSeverity
+import io.github.minglaiyo.zlibx.core.network.CoverImageHttpClient
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 import javax.inject.Inject
 
 @HiltAndroidApp
-class ZlibxApplication : Application() {
+class ZlibxApplication : Application(), ImageLoaderFactory {
 
     @Inject
     lateinit var domainFailover: DomainFailover
@@ -23,6 +27,9 @@ class ZlibxApplication : Application() {
 
     @Inject
     lateinit var errorReporter: ErrorReporter
+
+    @Inject
+    lateinit var okHttpClient: OkHttpClient
 
     /** 进程级作用域：不随任何界面销毁，用于启动预热。 */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -64,4 +71,12 @@ class ZlibxApplication : Application() {
                 }
         }
     }
+
+    /**
+     * 封面加载器（Coil 的全局单例）：网络客户端从主客户端派生，见
+     * [CoverImageHttpClient]；内存 / 磁盘缓存沿用 Coil 默认。
+     */
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .okHttpClient { CoverImageHttpClient.from(okHttpClient) }
+        .build()
 }

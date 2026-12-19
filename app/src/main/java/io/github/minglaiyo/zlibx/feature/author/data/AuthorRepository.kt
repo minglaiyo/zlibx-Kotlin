@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.author.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
@@ -41,9 +42,10 @@ class AuthorRepository @Inject constructor(
             is AppResult.Success -> raw.value
             is AppResult.Failure -> return raw
         }
-        val books = runCatching { parseAuthorPage(html, BASE_PLACEHOLDER) }
+        // Jsoup 解析、整页转小写都是 CPU 工作，放后台线程。
+        val books = BackgroundParsing.runCatching { parseAuthorPage(html, BASE_PLACEHOLDER) }
             .getOrElse { return AppResult.Failure(AppError.Parse(it.message)) }
-        if (books.isEmpty() && looksLikeChallenge(html)) {
+        if (books.isEmpty() && BackgroundParsing.run { looksLikeChallenge(html) }) {
             return AppResult.Failure(
                 AppError.Network(io.github.minglaiyo.zlibx.core.common.NetworkKind.CLIENT, message = "challenge"),
             )
