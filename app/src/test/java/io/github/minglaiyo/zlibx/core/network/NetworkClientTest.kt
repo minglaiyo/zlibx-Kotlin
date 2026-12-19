@@ -135,8 +135,8 @@ class NetworkClientTest {
     }
 
     @Test
-    fun `persistent 429 maps to RATE_LIMITED after retries`() = runTest {
-        repeat(4) { server1.enqueue(MockResponse().setResponseCode(429)) }
+    fun `persistent 429 maps to RATE_LIMITED after single retry`() = runTest {
+        repeat(2) { server1.enqueue(MockResponse().setResponseCode(429)) }
 
         val result = createClient().getText("/limited")
 
@@ -146,7 +146,7 @@ class NetworkClientTest {
         assertEquals(NetworkKind.RATE_LIMITED, (error as AppError.Network).kind)
         assertEquals(429, error.httpCode)
         assertTrue(error.retryable)
-        assertEquals(4, server1.requestCount)
+        assertEquals(2, server1.requestCount)
     }
 
     @Test

@@ -49,6 +49,12 @@ class DomainFailover @Inject constructor(
     /** 候选覆盖（单测注入受控域名）；null 时按 自定义 + SLUM + 内置全表 合并。 */
     var mirrorsOverride: List<String>? = null
 
+    /** 最近一次 429 换线失败（重放仍被限流）的时间与线路，避免连续请求反复测速。 */
+    @Volatile
+    private var rateLimitCooldownAtMillis: Long = 0L
+    @Volatile
+    private var rateLimitCooldownHost: String? = null
+
     /**
      * 对一次 eAPI 请求做故障转移。
      *
@@ -61,17 +67,26 @@ class DomainFailover @Inject constructor(
         if (!enabled || !isDomainFailure(primary)) return primary
         // 用户手动固定的线路不自动换（Flutter 版自定义线路语义）。
         if (baseUrlRepository.pinned.first()) return primary
+        // 刚因 429 换线仍失败：短时间内不再重复测速，避免每个请求都放大探测流量。
+        if (isRateLimited(primary) && isRateLimitCooldownActive(current)) return primary
 
-        val working = pickWorkingDomain(current) ?: return primary
+        val working = pickWorkingDomain(current)
+        if (working == null) {
+            if (isRateLimited(primary)) rememberRateLimitFailure(current)
+            return primary
+        }
         val retry = request(working)
         if (retry is AppResult.Success && working != current) {
             runCatching { baseUrlRepository.setBaseUrl(working) }
+            clearRateLimitCooldown()
+        } else if (isRateLimited(retry)) {
+            rememberRateLimitFailure(current)
         }
         // 重放仍失败时，返回重放结果（更贴近用户当前可用的线路状态）。
         return retry
     }
 
-    /** 该失败是否意味着「域名不可达」，值得换一个镜像重试。 */
+    /** 该失败是否意味着「当前线路不可用」，值得换一个镜像重试。 */
     private fun <T> isDomainFailure(result: AppResult<T>): Boolean {
         if (result !is AppResult.Failure) return false
         val error = result.error
@@ -83,12 +98,32 @@ class DomainFailover @Inject constructor(
             NetworkKind.TLS,
             NetworkKind.SERVER,
             NetworkKind.UNEXPECTED,
+            // 429 是单条线路限流：换条镜像/边缘往往即可恢复。
+            NetworkKind.RATE_LIMITED,
             -> true
             // 4xx：请求本身/会话问题，换域名无意义，也可能把 credential 发给别家。
             NetworkKind.CLIENT,
-            NetworkKind.RATE_LIMITED,
             -> false
         }
+    }
+
+    private fun <T> isRateLimited(result: AppResult<T>): Boolean {
+        val error = (result as? AppResult.Failure)?.error as? AppError.Network ?: return false
+        return error.kind == NetworkKind.RATE_LIMITED
+    }
+
+    private fun isRateLimitCooldownActive(host: String): Boolean =
+        rateLimitCooldownHost == host &&
+            System.currentTimeMillis() - rateLimitCooldownAtMillis < RATE_LIMIT_COOLDOWN_MILLIS
+
+    private fun rememberRateLimitFailure(host: String) {
+        rateLimitCooldownHost = host
+        rateLimitCooldownAtMillis = System.currentTimeMillis()
+    }
+
+    private fun clearRateLimitCooldown() {
+        rateLimitCooldownHost = null
+        rateLimitCooldownAtMillis = 0L
     }
 
     /**
@@ -157,6 +192,9 @@ class DomainFailover @Inject constructor(
     }
 
     companion object {
+        /** 429 换线仍失败后的冷却：期间不再重复跑测速探测。 */
+        const val RATE_LIMIT_COOLDOWN_MILLIS: Long = 15_000L
+
         /** host_utils.dart 的家族后缀白名单（singlelogin.* 故意不在内）。 */
         private val ZLIB_FAMILY_SUFFIXES = setOf(
             "z-library.sk",

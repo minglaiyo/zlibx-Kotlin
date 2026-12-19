@@ -1301,7 +1301,8 @@ private fun errorMessageRes(error: AppError?): Int = when (error) {
         NetworkKind.TIMEOUT -> R.string.search_error_timeout
         NetworkKind.NO_ROUTE -> R.string.search_error_dns
         NetworkKind.IO -> R.string.search_error_connect
-        NetworkKind.SERVER, NetworkKind.RATE_LIMITED -> R.string.search_error_server
+        NetworkKind.SERVER -> R.string.search_error_server
+        NetworkKind.RATE_LIMITED -> R.string.search_error_rate_limited
         else -> R.string.search_error_generic
     }
     is AppError.Auth -> R.string.search_error_challenge

@@ -237,6 +237,55 @@ class DomainFailoverTest {
     }
 
     @Test
+    fun `rate limited primary fails over to another line`() = runTest {
+        mirror.enqueue(MockResponse().setResponseCode(200))
+
+        val result = failover.run { baseUrl ->
+            if (baseUrl == primary.url("/").toString()) {
+                AppResult.Failure(AppError.Network(NetworkKind.RATE_LIMITED, httpCode = 429))
+            } else {
+                AppResult.Success("replayed@$baseUrl")
+            }
+        }
+
+        assertTrue(result is AppResult.Success)
+        assertEquals(
+            "replayed@${mirror.url("/").toString().trimEnd('/')}",
+            (result as AppResult.Success).value,
+        )
+        assertEquals(mirror.url("/").toString().trimEnd('/'), repo.state.value)
+        assertEquals(1, mirror.requestCount)
+    }
+
+    @Test
+    fun `rate limit failover failure cools down before probing again`() = runTest {
+        mirror.enqueue(MockResponse().setResponseCode(200))
+
+        val rateLimited = AppResult.Failure(
+            AppError.Network(NetworkKind.RATE_LIMITED, httpCode = 429),
+        )
+        var calls = 0
+        val first = failover.run { baseUrl ->
+            calls++
+            if (baseUrl == primary.url("/").toString()) {
+                rateLimited
+            } else {
+                rateLimited
+            }
+        }
+        val second = failover.run { baseUrl ->
+            calls++
+            rateLimited
+        }
+
+        assertTrue(first is AppResult.Failure)
+        assertTrue(second is AppResult.Failure)
+        // 第一次探测并切换到 mirror 重放失败；冷却期内第二次直接返回，不再测速。
+        assertEquals(1, mirror.requestCount)
+        assertEquals(3, calls)
+    }
+
+    @Test
     fun `client error is not switched`() = runTest {
         val failure = AppResult.Failure(AppError.Network(NetworkKind.CLIENT, httpCode = 400))
         var calls = 0

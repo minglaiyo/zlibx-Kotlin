@@ -76,13 +76,14 @@ class RetryInterceptorTest {
     }
 
     @Test
-    fun `persistent 429 returns 429 after three retries`() {
-        repeat(4) { server.enqueue(MockResponse().setResponseCode(429)) }
+    fun `persistent 429 returns 429 after one retry`() {
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(429)) }
 
         get().use { assertEquals(429, it.code) }
 
-        assertEquals(4, server.requestCount)
-        assertEquals(3, sleeper.delays.size)
+        // 限流最多重试一次：4 次尝试会放大限流并拖慢失败返回。
+        assertEquals(2, server.requestCount)
+        assertEquals(listOf(1_000L), sleeper.delays)
     }
 
     @Test
@@ -94,6 +95,17 @@ class RetryInterceptorTest {
 
         assertEquals(2, server.requestCount)
         assertEquals(listOf(2_000L), sleeper.delays)
+    }
+
+    @Test
+    fun `429 with long Retry-After returns immediately without sleeping`() {
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "30")) }
+
+        get().use { assertEquals(429, it.code) }
+
+        // 不在调用线程同步睡 30s：把 429 交给上层换线 / 用户稍后重试。
+        assertEquals(1, server.requestCount)
+        assertEquals(emptyList<Long>(), sleeper.delays)
     }
 
     @Test

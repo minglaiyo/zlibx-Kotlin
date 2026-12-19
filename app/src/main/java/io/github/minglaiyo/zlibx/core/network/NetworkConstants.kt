@@ -25,6 +25,9 @@ object NetworkConstants {
     /** 下载时 receive 不限时（阶段 3 用），这里只定义常量，不改默认客户端。 */
     const val NO_READ_TIMEOUT_MILLIS: Long = 0
 
-    /** 429 与 5xx 的最大重试次数（不含首次请求）。 */
+    /** 5xx 的最大重试次数（不含首次请求）。 */
     const val MAX_RETRIES: Int = 3
+
+    /** 429 限流的最大重试次数：限流窗口通常较长，重试太多次只会放大请求量。 */
+    const val MAX_RATE_LIMIT_RETRIES: Int = 1
 }
