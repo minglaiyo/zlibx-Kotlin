@@ -22,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.net.URLDecoder
 
 /**
  * 信息流数据层契约测试：热门快照→搜索回退、最新 date 搜索请求形态、
@@ -190,6 +191,86 @@ class FeedRepositoryTest {
         // 页满 50 条就不再顺取下一页。
         assertEquals(1, server.requestCount)
     }
+
+    @Test
+    fun `random batch falls back to one topic search page when category pages are empty`() = runTest {
+        // 分类候选都回空页（线上验证墙/空壳形态）→ 搜索兜底出一页当一批书。
+        repeat(RANDOM_FEED_MAX_CATEGORY_ATTEMPTS) {
+            server.enqueue(
+                MockResponse().setResponseCode(200)
+                    .setBody("""<html><body><div id="searchResultBox"></div></body></html>"""),
+            )
+        }
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setBody(booksJson(201, 202, 203, totalPages = 40)),
+        )
+
+        val result = randomRepo.fetchBatch(excludeIds = emptySet())
+
+        assertTrue(result is AppResult.Success)
+        val books = (result as AppResult.Success).value
+        assertEquals(listOf("201", "202", "203"), books.map { it.id })
+        assertEquals(RANDOM_FEED_MAX_CATEGORY_ATTEMPTS + 1, server.requestCount)
+
+        repeat(RANDOM_FEED_MAX_CATEGORY_ATTEMPTS) {
+            assertTrue(server.takeRequest().path!!.startsWith("/category/"))
+        }
+        val search = server.takeRequest()
+        assertEquals("/eapi/book/search", search.path)
+        assertEquals("android", search.getHeader("source"))
+        val form = search.body.readUtf8().split('&').associate { pair ->
+            URLDecoder.decode(pair.substringBefore('='), "UTF-8") to
+                URLDecoder.decode(pair.substringAfter('=', ""), "UTF-8")
+        }
+        assertTrue("theme word from the pool: $form", form["message"] in RANDOM_TOPIC_WORDS)
+        assertTrue(
+            "page in the topic window: $form",
+            (form["page"]?.toIntOrNull() ?: 0) in 1..RANDOM_TOPIC_PAGE_WINDOW,
+        )
+        // 一页 20 本（EapiSearchSource.PAGE_SIZE），实测约 2 秒出书。
+        assertEquals("20", form["limit"])
+    }
+
+    @Test
+    fun `random batch stays an empty success when categories and topic search are all empty`() = runTest {
+        repeat(RANDOM_FEED_MAX_CATEGORY_ATTEMPTS) {
+            server.enqueue(
+                MockResponse().setResponseCode(200)
+                    .setBody("""<html><body><div id="searchResultBox"></div></body></html>"""),
+            )
+        }
+        repeat(RANDOM_FEED_TOPIC_ATTEMPTS) {
+            server.enqueue(MockResponse().setResponseCode(200).setBody(booksJson(totalPages = 1)))
+        }
+
+        val result = randomRepo.fetchBatch(excludeIds = emptySet())
+
+        assertTrue(result is AppResult.Success)
+        assertTrue((result as AppResult.Success).value.isEmpty())
+        assertEquals(
+            RANDOM_FEED_MAX_CATEGORY_ATTEMPTS + RANDOM_FEED_TOPIC_ATTEMPTS,
+            server.requestCount,
+        )
+    }
+
+    @Test
+    fun `random batch reports the category failure when the topic fallback fails too`() = runTest {
+        // 分类请求直接失败（网络/500）→ 先试兜底；兜底也失败就上报原始
+        // 失败，不把「站点坏了」静默成空流。
+        server.enqueue(MockResponse().setResponseCode(500))
+        repeat(RANDOM_FEED_TOPIC_ATTEMPTS) {
+            server.enqueue(
+                MockResponse().setResponseCode(200)
+                    .setBody("""{"success":0,"error":"Search service temporary unavailable!"}"""),
+            )
+        }
+
+        val result = randomRepo.fetchBatch(excludeIds = emptySet())
+
+        assertTrue(result is AppResult.Failure)
+        assertEquals(RANDOM_FEED_TOPIC_ATTEMPTS + 1, server.requestCount)
+    }
 }
 
 /** 分类页解析与随机抽样（纯 JVM，无网络）。 */
@@ -264,6 +345,21 @@ class CategoryPageParsingTest {
         repeat(100) {
             assertTrue(pickRandomPage(random, 3) in 1..3)
         }
+    }
+
+    @Test
+    fun `topic fallback draws words from the pool and pages from the window`() {
+        val random = kotlin.random.Random(11)
+        repeat(500) {
+            assertTrue(pickRandomTopic(random) in RANDOM_TOPIC_WORDS)
+            assertTrue(pickRandomTopicPage(random) in 1..RANDOM_TOPIC_PAGE_WINDOW)
+        }
+        repeat(200) { assertTrue(pickRandomTopicPage(random, 2) in 1..2) }
+        assertEquals(
+            "no duplicate theme words",
+            RANDOM_TOPIC_WORDS.size,
+            RANDOM_TOPIC_WORDS.toSet().size,
+        )
     }
 
     @Test
