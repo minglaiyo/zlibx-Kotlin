@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.search.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
@@ -45,8 +46,10 @@ class LibgenSearchSource @Inject constructor(
             when (val result = networkClient.getText(url, client = externalClient)) {
                 is AppResult.Success -> {
                     val html = result.value
-                    val books = LibgenParsing.parseResults(html, mirror)
-                        .map { LibgenParsing.toSearchBook(it) }
+                    // Jsoup 解析 + 一串正则是 CPU 工作，放后台线程。
+                    val books = BackgroundParsing.run {
+                        LibgenParsing.parseResults(html, mirror).map { LibgenParsing.toSearchBook(it) }
+                    }
                     if (books.isNotEmpty()) {
                         return AppResult.Success(
                             SearchPage(books, page, page + 1, source),
@@ -54,7 +57,8 @@ class LibgenSearchSource @Inject constructor(
                     }
                     val looksLikeLibgenPage =
                         (html.contains("Library Genesis") || html.contains("libgen")) &&
-                            !LibgenParsing.looksLikeChallengePage(html)
+                            // 挑战页判定要整页转小写，放后台线程。
+                        !BackgroundParsing.run { LibgenParsing.looksLikeChallengePage(html) }
                     if (looksLikeLibgenPage) {
                         return AppResult.Success(SearchPage(emptyList(), page, page, source))
                     }

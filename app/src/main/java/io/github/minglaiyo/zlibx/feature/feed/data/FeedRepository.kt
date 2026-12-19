@@ -1,6 +1,7 @@
 package io.github.minglaiyo.zlibx.feature.feed.data
 
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.search.data.EapiBookJson
@@ -8,6 +9,7 @@ import io.github.minglaiyo.zlibx.feature.search.data.MirrorProvider
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPage
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * 信息流页数据层。对照 Flutter 版 zlibrary_search.dart 的
@@ -21,14 +23,22 @@ import javax.inject.Inject
  * - 最新：直接走 date 排序搜索（`/eapi/book/recently` 在真实线路上只
  *   回 success=1 空壳，插件本来就活在搜索回退上）。
  * - 一页 50 本（对齐原版 feed 的 limit=50）。
+ *
+ * 单例：[recentCandidateIndex] 记住的「可用候选」要跨页面存活——每个
+ * ViewModel 各拿一个实例的话，每次进信息流都从空词候选重扫一遍，白付请求。
  */
+@Singleton
 class FeedRepository @Inject constructor(
     private val networkClient: NetworkClient,
     private val domainFailover: DomainFailover,
 ) {
 
-    /** 最新页当前可用的候选（页序里记住，避免每页重扫级联）。 */
-    internal var recentCandidateIndex: Int? = null
+    /**
+     * 最新页当前可用的候选（页序里记住，避免每页重扫级联）。单例后会被
+     * 多个页面的协程读写（解析在后台线程，见 BackgroundParsing），加
+     * [Volatile]；竞争的后果只是多重扫一次候选，无害。
+     */
+    @Volatile internal var recentCandidateIndex: Int? = null
 
     /** 单测用：不启用域名故障转移（与 EapiSearchSource 的次构造同理）。 */
     constructor(networkClient: NetworkClient) : this(
@@ -108,7 +118,7 @@ class FeedRepository @Inject constructor(
             )
         }
         return when (raw) {
-            is AppResult.Success -> EapiBookJson.parseSearchResponse(raw.value, page)
+            is AppResult.Success -> BackgroundParsing.run { EapiBookJson.parseSearchResponse(raw.value, page) }
             is AppResult.Failure -> raw
         }
     }
@@ -123,7 +133,7 @@ class FeedRepository @Inject constructor(
             )
         }
         return when (raw) {
-            is AppResult.Success -> EapiBookJson.parseSearchResponse(raw.value, page)
+            is AppResult.Success -> BackgroundParsing.run { EapiBookJson.parseSearchResponse(raw.value, page) }
             is AppResult.Failure -> raw
         }
     }

@@ -119,7 +119,10 @@ object EapiBookJson {
             coverUrl = cleanString(obj.opt("cover")),
             hash = hash?.takeIf { it.isNotEmpty() },
             detailLink = href,
-            description = HtmlText.toPlainText(cleanString(obj.opt("description"))),
+            // 列表行不解析简介：eAPI 的 description 带 HTML，转纯文本要过一串
+            // 正则，占整页搜索响应解析开销的约 87%，而列表 UI 不读这个字段
+            // （只有详情页读 BookDetail.description）。
+            description = null,
             interestScore = interestScore,
             source = SearchSource.ZLIBRARY,
         )

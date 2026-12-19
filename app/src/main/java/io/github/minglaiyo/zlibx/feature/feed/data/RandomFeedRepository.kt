@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.feed.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.feed.domain.FeedDedupRules
@@ -10,6 +11,7 @@ import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
@@ -57,8 +59,11 @@ class RandomFeedRepository @Inject constructor(
     /** 随机源可注入（单测复现抽样序列）。 */
     internal var random: Random = Random.Default
 
-    /** 本会话各分类的总页数：同分类再抽中可省第 1 页探针。 */
-    private val categoryTotalPages = mutableMapOf<Int, Int>()
+    /**
+     * 本会话各分类的总页数：同分类再抽中可省第 1 页探针。单例会被多个
+     * 协程并发读写（首页首批、上滑加载、重抽），用线程安全容器。
+     */
+    private val categoryTotalPages = ConcurrentHashMap<Int, Int>()
 
     /**
      * 取一批随机书。[excludeIds] 是要跳过的书 id（疲劳名单 + 收藏）；
@@ -135,11 +140,12 @@ class RandomFeedRepository @Inject constructor(
             is AppResult.Success -> raw.value
             is AppResult.Failure -> return raw
         }
-        return try {
-            AppResult.Success(parseCategoryPage(html))
-        } catch (e: Exception) {
-            AppResult.Failure(AppError.Parse(e.message))
-        }
+        // Jsoup 解析是 CPU 工作，放后台线程。
+        return BackgroundParsing.runCatching { parseCategoryPage(html) }
+            .fold(
+                onSuccess = { AppResult.Success(it) },
+                onFailure = { AppResult.Failure(AppError.Parse(it.message)) },
+            )
     }
 
 }

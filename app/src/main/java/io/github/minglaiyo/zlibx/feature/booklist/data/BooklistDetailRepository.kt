@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.booklist.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
@@ -44,14 +45,16 @@ class BooklistDetailRepository @Inject constructor(
             is AppResult.Success -> raw.value
             is AppResult.Failure -> return raw
         }
-        if (looksLikeChallenge(html)) {
+        // 挑战页判定（整页转小写）与 Jsoup 解析都是 CPU 工作，放后台线程。
+        if (BackgroundParsing.run { looksLikeChallenge(html) }) {
             return AppResult.Failure(AppError.Network(NetworkKind.CLIENT, message = "browser check page"))
         }
         val baseUrl = currentBase()
-        val doc = runCatching { Jsoup.parse(html) }.getOrElse {
+        val books = BackgroundParsing.runCatching {
+            parseDetailBooks(Jsoup.parse(html), baseUrl)
+        }.getOrElse {
             return AppResult.Failure(AppError.Parse(it.message))
         }
-        val books = parseDetailBooks(doc, baseUrl)
         return AppResult.Success(BooklistBooksPage(books = books, hasMore = books.size >= PAGE_SIZE))
     }
 
@@ -68,7 +71,7 @@ class BooklistDetailRepository @Inject constructor(
             is AppResult.Success -> raw.value
             is AppResult.Failure -> return raw
         }
-        val json = runCatching { JSONObject(body) }.getOrElse {
+        val json = BackgroundParsing.runCatching { JSONObject(body) }.getOrElse {
             return AppResult.Failure(AppError.Parse(it.message ?: "bad json"))
         }
         if (!isSuccess(json)) {
@@ -80,11 +83,15 @@ class BooklistDetailRepository @Inject constructor(
         val list = json.optJSONArray("books")
             ?: return AppResult.Failure(AppError.Parse("booklist response had no books"))
         val baseUrl = currentBase()
-        val books = ArrayList<SearchBook>()
-        for (i in 0 until list.length()) {
-            val entry = list.optJSONObject(i) ?: continue
-            val inner = entry.optJSONObject("book") ?: continue
-            books += normalizeBook(EapiBookJson.parseBook(inner), baseUrl)
+        // 整页书的解析是 CPU 工作，放后台线程。
+        val books = BackgroundParsing.run {
+            ArrayList<SearchBook>(list.length()).apply {
+                for (i in 0 until list.length()) {
+                    val entry = list.optJSONObject(i) ?: continue
+                    val inner = entry.optJSONObject("book") ?: continue
+                    add(normalizeBook(EapiBookJson.parseBook(inner), baseUrl))
+                }
+            }
         }
         val pagination = json.optJSONObject("pagination")
         val totalPages = if (pagination != null) {

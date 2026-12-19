@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.detail.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.common.map
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
@@ -75,8 +76,9 @@ class SimilarBooksSource @Inject constructor(
         return (raw as AppResult.Success).let { parseBooks(it.value) }
     }
 
-    private fun parseBooks(body: String): AppResult<List<SearchBook>> {
-        val parsed = EapiBookJson.parseSearchResponse(body, page = 1)
+    /** 解析放后台线程（见 BackgroundParsing），所以是 suspend。 */
+    private suspend fun parseBooks(body: String): AppResult<List<SearchBook>> {
+        val parsed = BackgroundParsing.run { EapiBookJson.parseSearchResponse(body, page = 1) }
         return when (parsed) {
             is AppResult.Success -> AppResult.Success(parsed.value.books)
             is AppResult.Failure -> parsed

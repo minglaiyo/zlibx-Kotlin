@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.network.BaseUrls
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
@@ -14,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONException
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /** 按源给镜像地址列表（已按 SLUM 排序，最优先的在最前）。 */
 interface MirrorProvider {
@@ -64,7 +66,9 @@ class SlumMirrorProvider constructor(
 ) : MirrorProvider {
 
     private val fetchMutex = Mutex()
-    private val memoryCache = HashMap<MirrorService, CachedMirrors>()
+
+    /** 线程安全容器：锁外也会读，且调用方可能来自不同的后台线程。 */
+    private val memoryCache = ConcurrentHashMap<MirrorService, CachedMirrors>()
 
     private data class CachedMirrors(val urls: List<String>, val fetchedAtMillis: Long)
 
@@ -97,11 +101,14 @@ class SlumMirrorProvider constructor(
             MirrorService.ZLIBRARY -> "zlibrary.html"
         }
         val result = networkClient.getText("$slumBaseUrl/$page")
+        // Jsoup 解析是 CPU 工作，放后台线程。
         val fetched = result.getOrNull()?.let { html ->
-            SlumParsing.sortSlumSites(SlumParsing.parseSlumPage(html, service))
-                .filter { !it.isDown }
-                .filter { site -> service != MirrorService.ANNAS || !isSkippedAnnaHost(site.host) }
-                .map { it.url }
+            BackgroundParsing.run {
+                SlumParsing.sortSlumSites(SlumParsing.parseSlumPage(html, service))
+                    .filter { !it.isDown }
+                    .filter { site -> service != MirrorService.ANNAS || !isSkippedAnnaHost(site.host) }
+                    .map { it.url }
+            }
         } ?: emptyList()
         if (fetched.isNotEmpty()) {
             persist(service, fetched)

@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.booklist.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.common.HtmlText
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
@@ -83,10 +84,14 @@ class BooklistsPageRepository @Inject constructor(
             is AppResult.Failure -> return raw
         }
         val baseUrl = currentBase()
-        val doc = runCatching { Jsoup.parse(html) }.getOrElse {
-            return AppResult.Failure(AppError.Parse(it.message))
-        }
-        return AppResult.Success(parseBooklistsPage(doc, html, baseUrl))
+        // Jsoup 解析是 CPU 工作，放后台线程。
+        return BackgroundParsing.runCatching {
+            val doc = Jsoup.parse(html)
+            parseBooklistsPage(doc, html, baseUrl)
+        }.fold(
+            onSuccess = { AppResult.Success(it) },
+            onFailure = { AppResult.Failure(AppError.Parse(it.message)) },
+        )
     }
 
     /** 创建书单；返回带 id 的新书单（响应只给空体时为 null，调用方刷新列表）。 */

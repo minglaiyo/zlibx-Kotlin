@@ -15,6 +15,8 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -97,6 +99,24 @@ class NetworkClientTest {
         assertTrue(result is AppResult.Success)
         assertEquals("hello", (result as AppResult.Success).value)
         assertEquals("/greeting", server1.takeRequest(5, TimeUnit.SECONDS)?.path)
+    }
+
+    @Test
+    fun `parse runs off the caller thread`() = runTest {
+        server1.enqueue(MockResponse().setResponseCode(200).setBody("ok"))
+        var parseThread: Thread? = null
+
+        val result = createClient().get(
+            "/search",
+            parse = {
+                parseThread = Thread.currentThread()
+                it.uppercase()
+            },
+        )
+
+        assertEquals("OK", (result as AppResult.Success).value)
+        assertNotNull(parseThread)
+        assertNotSame(Thread.currentThread(), parseThread)
     }
 
     @Test

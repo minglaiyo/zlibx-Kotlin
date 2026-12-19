@@ -2,6 +2,7 @@ package io.github.minglaiyo.zlibx.feature.comments.data
 
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
+import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.common.HtmlText
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
@@ -44,28 +45,29 @@ class UserProfileRepository @Inject constructor(
             is AppResult.Success -> raw.value
             is AppResult.Failure -> return raw
         }
-        if (looksLikeChallenge(html)) {
-            return AppResult.Failure(
-                AppError.Network(
-                    kind = io.github.minglaiyo.zlibx.core.common.NetworkKind.CLIENT,
-                    message = "browser check page",
-                ),
-            )
-        }
         val baseUrl = runCatching { networkClient.baseUrlRepository.baseUrl.first() }
             .getOrDefault("https://z-library.sk")
-        val doc = runCatching { Jsoup.parse(html) }.getOrElse {
-            return AppResult.Failure(AppError.Parse(it.message ?: "profile parse failed"))
-        }
-        val tab = doc.selectFirst("div[z-tab=booklists]")
-        val cards = (tab ?: doc).select("z-booklist")
-            .mapNotNull { parseProfileCard(it, baseUrl) }
-        return AppResult.Success(
-            ProfileBooklistsPage(
-                lists = cards,
-                pagesTotal = parsePagesTotal(tab ?: doc),
-            ),
-        )
+        // 挑战页判定（整页转小写）与 Jsoup 解析都是 CPU 工作，放后台线程。
+        return BackgroundParsing.runCatching {
+            if (looksLikeChallenge(html)) {
+                return@runCatching AppResult.Failure(
+                    AppError.Network(
+                        kind = io.github.minglaiyo.zlibx.core.common.NetworkKind.CLIENT,
+                        message = "browser check page",
+                    ),
+                )
+            }
+            val doc = Jsoup.parse(html)
+            val tab = doc.selectFirst("div[z-tab=booklists]")
+            val cards = (tab ?: doc).select("z-booklist")
+                .mapNotNull { parseProfileCard(it, baseUrl) }
+            AppResult.Success(
+                ProfileBooklistsPage(
+                    lists = cards,
+                    pagesTotal = parsePagesTotal(tab ?: doc),
+                ),
+            )
+        }.getOrElse { AppResult.Failure(AppError.Parse(it.message ?: "profile parse failed")) }
     }
 
     private fun parseProfileCard(el: org.jsoup.nodes.Element, baseUrl: String): BooklistCard? {
