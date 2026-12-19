@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.minglaiyo.zlibx.R
 import io.github.minglaiyo.zlibx.core.auth.SessionManager
+import io.github.minglaiyo.zlibx.core.cache.ContentCache
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.feature.detail.data.EapiDetailSource
@@ -66,6 +67,7 @@ class DetailViewModel @Inject constructor(
     private val viewHistoryStore: ViewHistoryStore,
     private val sessionManager: SessionManager,
     private val similarBooksSource: SimilarBooksSource,
+    private val contentCache: ContentCache,
 ) : ViewModel() {
 
     val bookId: String = savedStateHandle.get<String>(ARG_ID).orEmpty()
@@ -127,14 +129,26 @@ class DetailViewModel @Inject constructor(
         }
         _status.value = DetailStatus.Loading
         viewModelScope.launch {
+            // 缓存先显（7 天 TTL，过期也先显），后台刷新覆盖；
+            // 刷新失败且有缓存就不报错——断网也能看上次的详情。
+            val cached = contentCache.detail(bookId)
+            if (cached != null) {
+                _status.value = DetailStatus.Success(cached.value)
+                loadSimilar(cached.value)
+            }
             when (val result = detailSource.fetch(bookId, hash, title)) {
                 is AppResult.Success -> {
                     _status.value = DetailStatus.Success(result.value)
+                    contentCache.putDetail(result.value)
                     // 浏览历史：每次打开详情置顶一条；失败静默（原版行为）。
                     viewHistoryStore.add(result.value)
                     loadSimilar(result.value)
                 }
-                is AppResult.Failure -> _status.value = DetailStatus.Failure(result.error)
+                is AppResult.Failure -> {
+                    if (cached == null) {
+                        _status.value = DetailStatus.Failure(result.error)
+                    }
+                }
             }
         }
     }

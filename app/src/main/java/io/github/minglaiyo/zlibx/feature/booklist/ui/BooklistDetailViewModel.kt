@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.minglaiyo.zlibx.core.cache.ContentCache
 import io.github.minglaiyo.zlibx.core.common.AppError
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.common.userFacingText
@@ -33,6 +34,7 @@ class BooklistDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: BooklistDetailRepository,
     private val membershipRepository: BooklistRepository,
+    private val contentCache: ContentCache,
 ) : ViewModel() {
     private val booklistId: String = savedStateHandle.get<String>(ARG_ID).orEmpty()
     private val url: String = savedStateHandle.get<String>(ARG_URL).orEmpty()
@@ -54,16 +56,40 @@ class BooklistDetailViewModel @Inject constructor(
         page = 1
         _uiState.value = BooklistDetailUiState(loading = true)
         viewModelScope.launch {
+            // 第一页缓存先显（7 天 TTL、上限 50 条，照原版 Hive 语义），
+            // 后台刷新覆盖；刷新失败且已显缓存就不报错。续页不缓存。
+            val cached = booklistId.takeIf { it.isNotEmpty() }
+                ?.let { contentCache.booklistFirstPage(it) }
+            if (cached != null) {
+                _uiState.value = BooklistDetailUiState(
+                    loading = false,
+                    books = cached.value.books,
+                    hasMore = cached.value.hasMore,
+                )
+            }
             when (val result = repository.fetchFirstPage(url)) {
-                is AppResult.Success -> _uiState.value = BooklistDetailUiState(
-                    loading = false,
-                    books = result.value.books,
-                    hasMore = result.value.hasMore,
-                )
-                is AppResult.Failure -> _uiState.value = BooklistDetailUiState(
-                    loading = false,
-                    error = errorText(result.error),
-                )
+                is AppResult.Success -> {
+                    if (booklistId.isNotEmpty()) {
+                        contentCache.putBooklistFirstPage(
+                            booklistId,
+                            result.value.books,
+                            result.value.hasMore,
+                        )
+                    }
+                    _uiState.value = BooklistDetailUiState(
+                        loading = false,
+                        books = result.value.books,
+                        hasMore = result.value.hasMore,
+                    )
+                }
+                is AppResult.Failure -> {
+                    if (cached == null) {
+                        _uiState.value = BooklistDetailUiState(
+                            loading = false,
+                            error = errorText(result.error),
+                        )
+                    }
+                }
             }
         }
     }
@@ -132,11 +158,15 @@ class BooklistDetailViewModel @Inject constructor(
                 return@launch
             }
             when (val r2 = membershipRepository.remove(listIdLong, entryId)) {
-                is AppResult.Success -> _uiState.value = _uiState.value.copy(
-                    busyBookIds = _uiState.value.busyBookIds - bookId,
-                    books = _uiState.value.books.filterNot { it.id == bookId },
-                    message = "已从书单移除",
-                )
+                is AppResult.Success -> {
+                    // 内容变了：第一页缓存失效，下次进页重新拉。
+                    contentCache.invalidateBooklist(booklistId)
+                    _uiState.value = _uiState.value.copy(
+                        busyBookIds = _uiState.value.busyBookIds - bookId,
+                        books = _uiState.value.books.filterNot { it.id == bookId },
+                        message = "已从书单移除",
+                    )
+                }
                 is AppResult.Failure -> _uiState.value = _uiState.value.copy(
                     busyBookIds = _uiState.value.busyBookIds - bookId,
                     message = r2.error.userFacingText("移除失败"),
