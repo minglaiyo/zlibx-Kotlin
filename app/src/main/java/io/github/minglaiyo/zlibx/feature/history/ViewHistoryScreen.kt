@@ -121,6 +121,7 @@ private fun ViewHistoryRow(
         metaLine = meta,
         coverUrl = item.cover,
         extension = item.extension,
+        bookId = item.id,
         onClick = if (hash != null) {
             { onBookClick(item.id, hash) }
         } else {

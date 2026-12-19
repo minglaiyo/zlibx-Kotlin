@@ -436,6 +436,7 @@ private fun LazyListScope.searchStatusItems(
                         metaLine = book.metaLine,
                         coverUrl = book.coverUrl,
                         extension = book.format,
+                        bookId = book.id,
                         onClick = { onBookClick(book) },
                         modifier = Modifier.animateItem(),
                     )

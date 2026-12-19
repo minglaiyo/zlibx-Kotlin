@@ -1,6 +1,6 @@
 package io.github.minglaiyo.zlibx.core.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +31,9 @@ import io.github.minglaiyo.zlibx.core.designsystem.pressHighlight
  * 点击时记录封面 URL，供详情页提前取色（见 SharedCover.kt）。
  * 按压反馈：AGSL 高光 + pressScale 叠加（pressHighlight 内含），
  * shader 不可用时自动退化为纯 pressScale。
+ * 传了 [bookId] 且根节点提供了 [LocalBookLongPressAction] 时，长按整行
+ * 任意位置（封面/书名/作者/空白处）弹出收藏/加入书单（见
+ * BookActionsHost）；单击行为不变。
  */
 @Composable
 fun BookListRow(
@@ -40,6 +43,7 @@ fun BookListRow(
     coverUrl: String?,
     extension: String?,
     onClick: (() -> Unit)?,
+    bookId: String? = null,
     trailing: @Composable (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -50,6 +54,12 @@ fun BookListRow(
             clickState?.clickedCoverUrl = coverUrl
             original()
         }
+    }
+    val longPressAction = LocalBookLongPressAction.current
+    val onLongClick = if (bookId != null && longPressAction != null) {
+        { longPressAction(BookActionTarget(bookId, title)) }
+    } else {
+        null
     }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -64,11 +74,14 @@ fun BookListRow(
                 .clip(MaterialTheme.shapes.medium)
                 .pressHighlight(interactionSource)
                 .then(
-                    if (wrappedOnClick != null) {
-                        Modifier.clickable(
+                    if (wrappedOnClick != null || onLongClick != null) {
+                        // 单击/长按同挂整行：触发区域覆盖封面、书名、作者与
+                        // 空白处，涟漪与按压高光共用同一 interactionSource。
+                        Modifier.combinedClickable(
                             interactionSource = interactionSource,
                             indication = ripple(),
-                            onClick = wrappedOnClick,
+                            onClick = { wrappedOnClick?.invoke() },
+                            onLongClick = onLongClick,
                         )
                     } else {
                         Modifier
@@ -83,7 +96,8 @@ fun BookListRow(
                 extension = extension,
                 contentDescription = null,
                 widthDp = 200,
-                modifier = Modifier.size(width = AppSizes.CoverWidth, height = AppSizes.CoverHeight),
+                modifier = Modifier
+                    .size(width = AppSizes.CoverWidth, height = AppSizes.CoverHeight),
             )
             Column(
                 Modifier.weight(1f),
@@ -125,6 +139,9 @@ fun BookListRow(
  * 不套外层卡片与额外动画状态，保证滚动性能与卡片高度一致。
  * 点击记录封面 URL 同 [BookListRow]；网格卡不接按压高光
  * （无卡片底，高光矩形会盖住书名区）。
+ * 长按整卡同 [BookListRow]：传了 [bookId] 且根节点提供了
+ * [LocalBookLongPressAction] 时，长按封面/书名/空白处都弹出
+ * 收藏/加入书单。
  */
 @Composable
 fun BookGridCard(
@@ -133,6 +150,7 @@ fun BookGridCard(
     coverUrl: String?,
     extension: String?,
     onClick: (() -> Unit)?,
+    bookId: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val clickState = LocalSharedCoverClickState.current
@@ -142,10 +160,27 @@ fun BookGridCard(
             original()
         }
     }
+    val longPressAction = LocalBookLongPressAction.current
+    val onLongClick = if (bookId != null && longPressAction != null) {
+        { longPressAction(BookActionTarget(bookId, title)) }
+    } else {
+        null
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (wrappedOnClick != null) Modifier.clickable(onClick = wrappedOnClick) else Modifier),
+            .then(
+                if (wrappedOnClick != null || onLongClick != null) {
+                    // 单击/长按同挂整卡：封面、书名、元信息、空白处都触发，
+                    // 涟漪覆盖整卡。
+                    Modifier.combinedClickable(
+                        onClick = { wrappedOnClick?.invoke() },
+                        onLongClick = onLongClick,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         BookCover(

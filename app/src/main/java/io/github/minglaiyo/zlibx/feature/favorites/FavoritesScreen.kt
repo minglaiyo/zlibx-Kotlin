@@ -153,6 +153,7 @@ private fun BookList(
                     metaLine = book.metaLine,
                     coverUrl = book.coverUrl,
                     extension = book.format,
+                    bookId = book.id,
                     onClick = book.openDetail(onBookClick),
                 )
             }
@@ -181,6 +182,7 @@ private fun BookList(
                     metaLine = book.metaLine,
                     coverUrl = book.coverUrl,
                     extension = book.format,
+                    bookId = book.id,
                     onClick = book.openDetail(onBookClick),
                 )
             }
