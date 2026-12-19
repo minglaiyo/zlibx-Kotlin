@@ -56,6 +56,7 @@ import androidx.compose.material3.rememberContainedSearchBarState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -157,6 +158,22 @@ fun SearchContent(
         rememberTopAppBarState(),
     )
     val listState = rememberLazyListState()
+    val expandedListState = rememberLazyListState()
+
+    // 上滑接近底部自动加载下一页（与信息流同款 nearEnd 触发）；
+    // 折叠态与展开层两个列表任一接近底部都触发，loadMore 内部防重。
+    val nearEnd by remember {
+        derivedStateOf {
+            listOf(listState, expandedListState).any { lazyState ->
+                val info = lazyState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                info.totalItemsCount > 0 && last >= info.totalItemsCount - 6
+            }
+        }
+    }
+    LaunchedEffect(nearEnd) {
+        if (nearEnd) onLoadMore()
+    }
 
     // 全屏展开搜索：折叠胶囊与展开层共用一个 SearchBarState 和同一
     // inputField（官方 contained 变体，展开动画为内置 spring）。
@@ -329,6 +346,7 @@ fun SearchContent(
             )
         }
         LazyColumn(
+            state = expandedListState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
