@@ -160,6 +160,7 @@ private fun FeedContent(
                     metaLine = book.metaLine,
                     coverUrl = book.coverUrl,
                     extension = book.format,
+                    bookId = book.id,
                     onClick = click(book),
                 )
             }
@@ -184,6 +185,7 @@ private fun FeedContent(
                     metaLine = book.metaLine,
                     coverUrl = book.coverUrl,
                     extension = book.format,
+                    bookId = book.id,
                     onClick = click(book),
                 )
             }

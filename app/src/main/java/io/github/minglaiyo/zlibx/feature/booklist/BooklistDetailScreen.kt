@@ -118,6 +118,7 @@ private fun BooklistBookList(
                 metaLine = book.metaLine,
                 coverUrl = book.coverUrl,
                 extension = book.format,
+                bookId = book.id,
                 onClick = if (hash != null) {
                     { onBookClick(book.id, hash, book.title) }
                 } else {

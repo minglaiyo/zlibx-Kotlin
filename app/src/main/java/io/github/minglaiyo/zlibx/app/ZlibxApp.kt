@@ -85,6 +85,7 @@ import io.github.minglaiyo.zlibx.core.ui.SharedCoverClickState
 import io.github.minglaiyo.zlibx.core.errorreport.ErrorReporter
 import io.github.minglaiyo.zlibx.feature.author.AuthorScreen
 import io.github.minglaiyo.zlibx.feature.author.ui.AuthorViewModel
+import io.github.minglaiyo.zlibx.feature.bookactions.BookActionsHost
 import io.github.minglaiyo.zlibx.feature.booklist.BooklistDetailScreen
 import io.github.minglaiyo.zlibx.feature.booklist.MyBooklistsScreen
 import io.github.minglaiyo.zlibx.feature.booklist.RelatedBooklistsScreen
@@ -230,6 +231,7 @@ fun ZlibxApp() {
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.TopCenter,
                             ) {
+                                BookActionsHost {
                                 AppNavHost(
                                     navController = navController,
                                     modifier = Modifier
@@ -243,6 +245,7 @@ fun ZlibxApp() {
                                     openBooklist = openBooklist,
                                     openBooklistCard = openBooklistCard,
                                 )
+                                }
                             }
                         }
 

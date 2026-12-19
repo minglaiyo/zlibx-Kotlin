@@ -105,6 +105,7 @@ fun SimilarScreen(
                                     metaLine = book.metaLine,
                                     coverUrl = book.coverUrl,
                                     extension = book.format,
+                                    bookId = book.id,
                                     onClick = book.openDetail(onBookClick),
                                 )
                             }
@@ -118,6 +119,7 @@ fun SimilarScreen(
                                     metaLine = book.metaLine,
                                     coverUrl = book.coverUrl,
                                     extension = book.format,
+                                    bookId = book.id,
                                     onClick = book.openDetail(onBookClick),
                                 )
                             }

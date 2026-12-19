@@ -261,6 +261,8 @@
     <!-- v0.13.0 详情页完整复刻 -->
     <string name="detail_comments">评论</string>
     <string name="detail_add_booklist">加入书单</string>
+    <!-- 长按封面操作面板 -->
+    <string name="book_action_unfavorite">取消收藏</string>
     <string name="detail_related_booklists">关联书单</string>
     <string name="detail_author_hint">查看作者全部作品</string>
     <string name="detail_removed">已移除</string>
