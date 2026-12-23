@@ -13,7 +13,11 @@ import java.util.Locale
  * - 过滤器只对 Z-Library（eapi）源生效：Anna / LibGen 是 HTML 站点，
  *   现阶段不映射，UI 在非 eapi 源上禁用入口。
  */
+/** 内容类型：图书不发字段，文章发 `content_type=article`（heartleo/zlib 实测）。 */
+enum class SearchContentType { BOOK, ARTICLE }
+
 data class SearchFilters(
+    val contentType: SearchContentType = SearchContentType.BOOK,
     val language: String? = null,
     val extension: String? = null,
     val order: String? = null,

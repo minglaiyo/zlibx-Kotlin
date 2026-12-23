@@ -37,6 +37,8 @@
     <string name="search_source_zlibrary">Z-Library</string>
     <string name="search_source_anna">Anna\'s Archive</string>
     <string name="search_source_libgen">LibGen</string>
+    <string name="search_content_book">图书</string>
+    <string name="search_content_article">文章（DOI）</string>
     <string name="feed_popular_title">热门</string>
     <string name="feed_recent_title">最新上架</string>
     <string name="feed_random_title">随机推送</string>

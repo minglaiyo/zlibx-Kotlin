@@ -4,6 +4,8 @@ import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.common.BackgroundParsing
 import io.github.minglaiyo.zlibx.core.network.DomainFailover
 import io.github.minglaiyo.zlibx.core.network.NetworkClient
+import io.github.minglaiyo.zlibx.feature.search.domain.Doi
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchContentType
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPage
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
@@ -54,8 +56,12 @@ class EapiSearchSource @Inject constructor(
         // yearFrom/yearTo 整数、languages/extensions 发列表（postForm
         // 会编成 `key[]=` 括号重复项，裸重复 key 会被服务端静默丢弃）、
         // order 为 null 不发、精确匹配发表单字段 `e=1`。
+        val article = filters.contentType == SearchContentType.ARTICLE
         val fields = mapOf<String, Any?>(
-            "message" to query,
+            // 文章：DOI 解析链接先还原成裸 DOI；图书原样。
+            "message" to if (article) Doi.articleQuery(query) else query,
+            // 图书省略该字段（空值会被服务端拒绝），文章发 article。
+            "content_type" to if (article) "article" else null,
             "page" to page,
             "limit" to PAGE_SIZE,
             "yearFrom" to filters.yearFrom,

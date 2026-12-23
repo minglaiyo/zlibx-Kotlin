@@ -5,6 +5,7 @@ import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.core.common.HtmlText
 import io.github.minglaiyo.zlibx.core.common.NetworkKind
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
+import io.github.minglaiyo.zlibx.feature.search.domain.Doi
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPage
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
@@ -118,6 +119,9 @@ object EapiBookJson {
             sizeBytes = sizeBytes,
             coverUrl = cleanString(obj.opt("cover")),
             hash = hash?.takeIf { it.isNotEmpty() },
+            // 文章响应的 identifier 是 DOI；图书的 identifier 是 ISBN/ASIN，
+            // 用 DOI 语法过滤，不误标。
+            doi = cleanString(obj.opt("identifier"))?.takeIf { Doi.isDoi(it) },
             detailLink = href,
             // 列表行不解析简介：eAPI 的 description 带 HTML，转纯文本要过一串
             // 正则，占整页搜索响应解析开销的约 87%，而列表 UI 不读这个字段
