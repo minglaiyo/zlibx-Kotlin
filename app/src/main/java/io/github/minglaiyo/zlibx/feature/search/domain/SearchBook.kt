@@ -34,6 +34,8 @@ data class SearchBook(
     /** 搜索行不解析简介（三源都是 null）：简介只走详情页的 `BookDetail.description`。 */
     val description: String? = null,
     val interestScore: Double? = null,
+    /** 文章结果的 DOI（eAPI `identifier` 字段）；图书行为 null。 */
+    val doi: String? = null,
     val source: SearchSource,
 ) {
     /** 副行：年份 · 语言 · 格式（大写）· 大小，只拼非空项。 */

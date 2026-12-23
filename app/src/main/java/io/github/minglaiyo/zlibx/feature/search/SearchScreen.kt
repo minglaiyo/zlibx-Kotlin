@@ -87,6 +87,7 @@ import io.github.minglaiyo.zlibx.core.designsystem.components.LoadingState
 import io.github.minglaiyo.zlibx.core.ui.BookListRow
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBook
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchContentType
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
 import io.github.minglaiyo.zlibx.feature.search.ui.SearchStatus
 import io.github.minglaiyo.zlibx.feature.search.ui.SearchUiState
@@ -119,6 +120,7 @@ fun SearchScreen(
         onSubmit = { viewModel.submitSearch() },
         onClearQuery = viewModel::clearQuery,
         onSourceChange = viewModel::switchSource,
+        onContentTypeChange = viewModel::switchContentType,
         onHistorySearch = viewModel::onHistorySearch,
         onDeleteHistory = viewModel::deleteHistory,
         onClearHistory = viewModel::clearHistory,
@@ -144,6 +146,7 @@ fun SearchContent(
     onSubmit: () -> Unit,
     onClearQuery: () -> Unit,
     onSourceChange: (SearchSource) -> Unit,
+    onContentTypeChange: (SearchContentType) -> Unit = {},
     onHistorySearch: (String) -> Unit,
     onDeleteHistory: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -296,6 +299,13 @@ fun SearchContent(
                     }
                     Spacer(Modifier.height(AppSpacing.Md))
                     SourceSelector(selected = state.source, onSelect = onSourceChange)
+                    if (state.source == SearchSource.ZLIBRARY) {
+                        Spacer(Modifier.height(AppSpacing.Sm))
+                        ContentTypeSelector(
+                            selected = state.filters.contentType,
+                            onSelect = onContentTypeChange,
+                        )
+                    }
                 }
             }
 
@@ -343,6 +353,16 @@ fun SearchContent(
                         showFilterSheet = true
                     }
                 },
+            )
+        }
+        if (state.source == SearchSource.ZLIBRARY) {
+            ContentTypeSelector(
+                selected = state.filters.contentType,
+                onSelect = onContentTypeChange,
+                modifier = Modifier.padding(
+                    horizontal = AppSpacing.ScreenHorizontal,
+                    vertical = AppSpacing.Sm,
+                ),
             )
         }
         LazyColumn(
@@ -501,6 +521,38 @@ private fun SourceSelector(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContentTypeSelector(
+    selected: SearchContentType,
+    onSelect: (SearchContentType) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
+        SearchContentType.entries.forEachIndexed { index, type ->
+            SegmentedButton(
+                selected = selected == type,
+                onClick = { onSelect(type) },
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = SearchContentType.entries.size,
+                ),
+                icon = { SegmentedButtonDefaults.Icon(active = selected == type) },
+                label = {
+                    Text(
+                        stringResource(
+                            when (type) {
+                                SearchContentType.BOOK -> R.string.search_content_book
+                                SearchContentType.ARTICLE -> R.string.search_content_article
+                            },
+                        ),
+                        maxLines = 1,
                     )
                 },
             )

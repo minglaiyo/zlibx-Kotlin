@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.minglaiyo.zlibx.core.common.AppResult
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchBooksUseCase
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchContentType
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchPreferences
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchSource
@@ -128,6 +129,14 @@ class SearchViewModel @Inject constructor(
     fun switchSource(source: SearchSource) {
         if (source == _source.value) return
         _source.value = source
+        val query = _query.value.trim()
+        if (query.isNotEmpty()) search(query)
+    }
+
+    /** 图书/文章切换（仅 Z-Library 源）：用当前词重搜。 */
+    fun switchContentType(contentType: SearchContentType) {
+        if (contentType == _filters.value.contentType) return
+        _filters.value = _filters.value.copy(contentType = contentType)
         val query = _query.value.trim()
         if (query.isNotEmpty()) search(query)
     }
