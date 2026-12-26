@@ -42,4 +42,10 @@ data class BookDetail(
     val ratingInterest: Double? = null,
     val ratingQuality: Double? = null,
     val readOnlineUrl: String? = null,
-)
+    /** 文章详情的 DOI（eAPI `identifier`）；图书为 null。 */
+    val doi: String? = null,
+    /** eAPI `content_type`（"article" 为文章）；缺失按图书。 */
+    val contentType: String? = null,
+) {
+    val isArticle: Boolean get() = contentType == "article" || doi != null
+}

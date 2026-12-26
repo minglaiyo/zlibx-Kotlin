@@ -9,6 +9,7 @@ import io.github.minglaiyo.zlibx.core.network.NetworkClient
 import io.github.minglaiyo.zlibx.feature.detail.domain.BookDetail
 import io.github.minglaiyo.zlibx.feature.search.data.EapiBookJson
 import io.github.minglaiyo.zlibx.feature.search.data.EapiSearchSource
+import io.github.minglaiyo.zlibx.feature.search.domain.SearchContentType
 import io.github.minglaiyo.zlibx.feature.search.domain.SearchFilters
 import javax.inject.Inject
 
@@ -65,8 +66,15 @@ class EapiDetailSource @Inject constructor(
 
     /** 按标题搜索，取 id 相同的书结果里的真 hash（原版 resolveEapiHash）。 */
     private suspend fun resolveEapiHash(bookId: String, title: String): String? {
-        val page = searchSource.search(title, 1, SearchFilters()).getOrNull() ?: return null
-        return page.books.firstOrNull { it.id == bookId }
+        // 文章 id 在图书搜索里查不到，图书没命中再按文章搜一次。
+        val page = searchSource.search(title, 1, SearchFilters()).getOrNull()
+        val hit = page?.books?.firstOrNull { it.id == bookId }
+            ?: searchSource.search(
+                title,
+                1,
+                SearchFilters(contentType = SearchContentType.ARTICLE),
+            ).getOrNull()?.books?.firstOrNull { it.id == bookId }
+        return hit
             ?.hash
             ?.takeIf { it.isNotBlank() }
     }

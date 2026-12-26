@@ -29,7 +29,8 @@ import java.util.Locale
 object EapiBookJson {
 
     /** get-books 响应的 href 形如 `/book/{hash}/{slug}.html`，hash 是第一段。 */
-    private val HREF_HASH_REGEX = Regex("/book/([^/]+)")
+    // 图书 href 是 /book/{hash}/...，文章是 /article/{hash}/...，两种都派生。
+    private val HREF_HASH_REGEX = Regex("/(?:book|article)/([^/]+)")
 
     fun parseSearchResponse(body: String, page: Int): AppResult<SearchPage> {
         val root = try {
@@ -156,7 +157,7 @@ object EapiBookJson {
             val serverMessage = cleanString(root.opt("error")) ?: cleanString(root.opt("message"))
             return AppResult.Failure(AppError.Network(NetworkKind.CLIENT, message = serverMessage))
         }
-        val bookJson = root.optJSONObject("book")
+        val bookJson = root.optJSONObject("book") ?: root.optJSONObject("article")
             ?: if (root.has("title")) root else null
             ?: return AppResult.Failure(AppError.Parse())
         return AppResult.Success(parseDetail(bookJson))
@@ -219,6 +220,8 @@ object EapiBookJson {
                     obj.optDouble(key, Double.NaN).takeIf { !it.isNaN() }
                 },
             readOnlineUrl = cleanString(obj.opt("readOnlineUrl")),
+            doi = cleanString(obj.opt("identifier"))?.takeIf { Doi.isDoi(it) },
+            contentType = cleanString(obj.opt("content_type")),
         )
     }
 
