@@ -942,6 +942,7 @@ private fun InfoSection(
         InfoRow(R.string.detail_info_language, language)
         InfoRow(R.string.detail_info_isbn10, book.isbn10)
         InfoRow(R.string.detail_info_isbn13, book.isbn13)
+        InfoRow(R.string.detail_info_doi, book.doi)
     }
 }
 
@@ -1071,7 +1072,9 @@ private fun BottomActionBar(
     onOpenFile: (android.net.Uri) -> Unit,
     onReadOnline: () -> Unit,
 ) {
-    val hasRead = book.readOnlineUrl?.isNotBlank() == true
+    // 文章的 readOnlineUrl 指向官网文章页而非阅读器，点了就跳官方页面；
+    // 文章只走应用内详情+下载，不给在线阅读入口。
+    val hasRead = !book.isArticle && book.readOnlineUrl?.isNotBlank() == true
     Surface(
         tonalElevation = 2.dp,
         shadowElevation = 6.dp,

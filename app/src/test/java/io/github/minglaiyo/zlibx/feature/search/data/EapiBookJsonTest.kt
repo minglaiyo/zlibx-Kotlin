@@ -155,6 +155,25 @@ class EapiBookJsonTest {
     }
 
     @Test
+    fun `article href derives hash and detail parses doi`() {
+        val row = EapiBookJson.parseBook(
+            JSONObject(
+                """{"id":42,"title":"Paper","href":"/article/abc123/paper.html",
+                    "identifier":"10.1234/example","content_type":"article"}""",
+            ),
+        )
+        assertEquals("abc123", row.hash)
+        assertEquals("10.1234/example", row.doi)
+        val detail = EapiBookJson.parseDetailResponse(
+            """{"success":1,"article":{"id":42,"title":"Paper","hash":"abc123",
+                "identifier":"10.1234/example","content_type":"article",
+                "extension":"pdf"}}""",
+        ).getOrNull()!!
+        assertEquals("10.1234/example", detail.doi)
+        assertTrue(detail.isArticle)
+    }
+
+    @Test
     fun `category names keep commas and drop entries when brace text missing`() {
         val body = """
             {"success":1,"book":{"id":"1","title":"T","hash":"h",

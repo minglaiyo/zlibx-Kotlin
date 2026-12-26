@@ -155,6 +155,7 @@ class DetailViewModel @Inject constructor(
 
     /** 相似书籍静默加载：失败保持空列表，UI 退回「相似书籍」入口行。 */
     private fun loadSimilar(book: BookDetail) {
+        if (book.isArticle) return
         val bookHash = book.hash?.takeIf { it.isNotBlank() } ?: return
         viewModelScope.launch {
             val result = similarBooksSource.fetch(book.id, bookHash, book.title)

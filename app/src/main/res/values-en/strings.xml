@@ -384,4 +384,5 @@
     <string name="settings_backup_error_io">读写备份文件失败，请检查文件是否可访问。</string>
     <string name="settings_backup_error_unknown">备份操作失败，请重试。</string>
     <string name="settings_backup_close">关闭</string>
+    <string name="detail_info_doi">DOI</string>
 </resources>
